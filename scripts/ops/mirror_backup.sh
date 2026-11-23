@@ -3,11 +3,11 @@
 #
 # Pushes a full mirror (--mirror) of every branch/tag to a second, separate
 # remote named "backup-mirror" -- insurance against the main "origin" GitHub
-# repo/account being deleted, compromised, or corrupted. Run every Sunday 4pm
+# repo/account being deleted, compromised, or corrupted. Run every Saturday 6:30pm Pacific
 # by launchd (com.buyersforce.githubmirror). Does not need Claude, only this
 # Mac and its saved GitHub login. It does NOT use the Mail app: on YELLOW or
 # RED it shows a Mac notification. The emails for yellow/red come from the
-# Sunday ~5pm Pacific cloud check (Gmail), which also writes the weekly log entry.
+# Saturday 7pm Pacific cloud check, which writes the weekly log entry and sends the email/push.
 #
 # Result, one of:
 #   GREEN  - pushed on the first try AND the backup repo's main matches this
