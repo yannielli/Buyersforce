@@ -681,6 +681,14 @@ document.addEventListener("DOMContentLoaded", () => {
       const meta = document.createElement("div");
       meta.className = "msg-meta";
       meta.textContent = `${m.sender_name} · ${m.created_at_display}`;
+      if (m.sender_logo_url) {
+        const logo = document.createElement("img");
+        logo.className = "mp-mini-logo";
+        logo.alt = "";
+        logo.src = m.sender_logo_url;
+        logo.onerror = () => logo.remove();
+        meta.prepend(logo);
+      }
       bubble.appendChild(meta);
       if (m.body) {
         const body = document.createElement("div");

@@ -24,6 +24,15 @@
     </label>
   </div>
 </div>
+{% if user.role == 'buyer' %}
+<div class="field">
+  <label for="company_logo">Company logo</label>
+  {% if user.company_logo_data_url %}<img src="{{ user.company_logo_data_url }}" alt="Current company logo" style="width:56px; height:56px; object-fit:contain; background:#fff; border-radius:10px; display:block; margin-bottom:6px;">{% endif %}
+  <input type="file" id="company_logo" name="company_logo" accept="image/*">
+  <p class="hint" style="margin-top:4px;">Optional. Shown beside your name in Messages. Max 2MB.</p>
+  {% if user.company_logo_data_url %}<label style="font-size:13px; font-weight:400; display:flex; align-items:center; gap:6px;"><input type="checkbox" name="remove_company_logo"> Remove company logo</label>{% endif %}
+</div>
+{% endif %}
 <script>
   (function () {
     var fileInput = document.getElementById("photo");

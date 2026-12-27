@@ -82,7 +82,7 @@ def run(force=False):
 
         # ---- Sellers ----
         seller_defs = [
-            ("Aegis Shield", "sam@aegisshield.io", "Cloud Security", "#2a78d6", "AS",
+            ("Aegis Shield", "Sam Rios", "sam@aegisshield.io", "Cloud Security", "#2a78d6", "AS",
              "Runtime protection for cloud-native workloads",
              "Aegis Shield gives engineering teams a single control plane for detecting and "
              "stopping threats across containers, Kubernetes, and serverless — without slowing "
@@ -98,7 +98,7 @@ def run(force=False):
                   "Continuous misconfiguration scanning across AWS, GCP, Azure|"
                   "Auto-remediation playbooks|Compliance mapping to SOC 2, PCI-DSS, HIPAA"),
              ]),
-            ("Ironclad Identity", "jen@ironcladid.com", "Identity & Access", "#1baf7a", "II",
+            ("Ironclad Identity", "Jen Park", "jen@ironcladid.com", "Identity & Access", "#1baf7a", "II",
              "Zero-trust access for every engineer and every service",
              "Ironclad Identity replaces static credentials with short-lived, policy-driven access "
              "for humans and machines, so engineering teams can move fast without leaving standing "
@@ -114,7 +114,7 @@ def run(force=False):
                   "Dynamic secrets for databases and cloud APIs|Automatic rotation|"
                   "Kubernetes CSI driver for zero-code adoption"),
              ]),
-            ("Sentinel Grid", "omar@sentinelgrid.ai", "Threat Detection", "#eb6834", "SG",
+            ("Sentinel Grid", "Omar Haddad", "omar@sentinelgrid.ai", "Threat Detection", "#eb6834", "SG",
              "AI-driven detection and response for hybrid environments",
              "Sentinel Grid correlates signal across endpoint, network, and cloud to cut alert "
              "fatigue and give engineering teams a prioritized, explainable queue of real threats.",
@@ -126,7 +126,7 @@ def run(force=False):
                   "Automated triage with explainable AI scoring|"
                   "One-click response playbooks"),
              ]),
-            ("Vaultstream Data Security", "lee@vaultstream.com", "Data Security", "#4a3aa7", "VD",
+            ("Vaultstream Data Security", "Lee Nguyen", "lee@vaultstream.com", "Data Security", "#4a3aa7", "VD",
              "Discover, classify, and protect sensitive data everywhere it lives",
              "Vaultstream continuously scans structured and unstructured data across your cloud "
              "and SaaS stack, flags exposure, and enforces policy at the point of access.",
@@ -140,8 +140,8 @@ def run(force=False):
         ]
 
         vendor_ids = {}
-        for name, email, category, accent, initials, tagline, desc, site, tags, listings in seller_defs:
-            sid = user("seller", f"{name} Team", email, name, "Vendor Success")
+        for name, contact, email, category, accent, initials, tagline, desc, site, tags, listings in seller_defs:
+            sid = user("seller", contact, email, name, "Vendor Success")
             vid = insert_id(
                 "INSERT INTO vendors (seller_user_id, company_name, category, tagline, description, "
                 "website, accent, initials) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",

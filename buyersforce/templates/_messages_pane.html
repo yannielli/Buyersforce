@@ -47,6 +47,8 @@
   available on any open thread, archived included.
 #}
 
+{% macro mini_logo(user_id) %}{% set logo = company_logo_url(user_id) %}{% if logo %}<img class="mp-mini-logo" src="{{ logo }}" alt="" onerror="this.remove();">{% endif %}{% endmacro %}
+
 {% macro row(t, thread_route, open_thread_id, list_url, show_kind=false) %}
 <div class="mp-row{{ ' unread' if t.is_unread }}{{ ' active' if open_thread_id and t.id == open_thread_id }}">
   <a class="mp-row-link" href="{{ url_for(thread_route, thread_id=t.id) }}">
@@ -86,7 +88,7 @@
       <div class="field">
         <label>Add people <span class="hint">(optional -- just you otherwise)</span></label>
         <div class="mp-people-list">
-          {% for m in mates %}<label class="mp-people-opt"><input type="checkbox" name="participant_ids" value="{{ m.id }}"> {{ m.name }}</label>{% endfor %}
+          {% for m in mates %}<label class="mp-people-opt"><input type="checkbox" name="participant_ids" value="{{ m.id }}"> {{ mini_logo(m.id) }}{{ m.name }}</label>{% endfor %}
         </div>
       </div>
       {% else %}
@@ -142,11 +144,11 @@
       <input type="hidden" name="next" value="{{ request.path }}">
       {% if header.addable_team %}
       <div class="mp-people-group-label">Your team</div>
-      {% for m in header.addable_team %}<label class="mp-people-opt"><input type="checkbox" name="participant_ids" value="{{ m.id }}"> {{ m.name }}</label>{% endfor %}
+      {% for m in header.addable_team %}<label class="mp-people-opt"><input type="checkbox" name="participant_ids" value="{{ m.id }}"> {{ mini_logo(m.id) }}{{ m.name }}</label>{% endfor %}
       {% endif %}
       {% if header.addable_other %}
       <div class="mp-people-group-label">From {{ header.addable_other_label }}</div>
-      {% for m in header.addable_other %}<label class="mp-people-opt"><input type="checkbox" name="participant_ids" value="{{ m.id }}"> {{ m.name }}</label>{% endfor %}
+      {% for m in header.addable_other %}<label class="mp-people-opt"><input type="checkbox" name="participant_ids" value="{{ m.id }}"> {{ mini_logo(m.id) }}{{ m.name }}</label>{% endfor %}
       {% endif %}
       <button class="btn btn-primary btn-sm" type="submit" style="margin-top:6px; width:100%;">Add selected</button>
     </form>
@@ -189,7 +191,7 @@
       {% if header.participants %}
       <div class="mp-participants">
         {% if header.kind != 'teammate' %}<span class="mp-participants-label">Also in this thread:</span>{% endif %}
-        {% for p in header.participants %}<span class="mp-chip">{{ p.name }}</span>{% endfor %}
+        {% for p in header.participants %}<span class="mp-chip">{{ mini_logo(p.id) }}{{ p.name }}</span>{% endfor %}
       </div>
       {% endif %}
       {% if header.kind == 'pending_email' %}
@@ -270,7 +272,7 @@
   <div class="msg-list" data-thread-id="{{ thread.id }}" data-latest-id="{{ messages|max(attribute='id')|attr('id') if messages else 0 }}">
     {% for m in messages %}
     <div class="msg-bubble {{ 'mine' if m.sender_user_id == g.user.id }}">
-      <div class="msg-meta">{{ m.sender_name }} &middot; {{ m.created_at|fmt_time }}</div>
+      <div class="msg-meta">{{ mini_logo(m.sender_user_id) }}{{ m.sender_name }} &middot; {{ m.created_at|fmt_time }}</div>
       {% if m.body %}<div class="msg-body">{{ m.body }}</div>{% endif %}
       {% if m.share_id %}
       <a href="{{ url_for('buyer_download_share', share_id=m.share_id) }}" data-no-loading class="btn btn-secondary btn-sm" style="margin-top:8px; display:inline-block;">&#11015; Download {{ m.share_filename }}</a>

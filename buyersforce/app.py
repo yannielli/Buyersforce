@@ -436,6 +436,44 @@ def vendor_display_logo_url(v):
     )
 
 
+def company_logo_url(user_id):
+    """The company logo to show beside a person on the Messages pages, or
+    None. A seller's comes from their vendor listing; a buyer's from their
+    own profile, else a buyer colleague's at the same company."""
+    if not user_id:
+        return None
+    cache = g.setdefault("company_logos", {})
+    if user_id in cache:
+        return cache[user_id]
+    person = dbm.query(
+        "SELECT id, role, company, is_admin, company_logo_data_url FROM users WHERE id=?",
+        (user_id,), one=True,
+    )
+    logo = None
+    if person:
+        company = (person["company"] or "").strip()
+        if person["is_admin"]:
+            logo = url_for("static", filename="img/favicon.svg")
+        elif person["role"] == "seller":
+            vendor = seller_company_vendor(person)
+            logo = vendor_display_logo_url(vendor) if vendor else None
+        else:
+            logo = person["company_logo_data_url"]
+            if not logo and company:
+                colleague = dbm.query(
+                    "SELECT company_logo_data_url FROM users WHERE role='buyer' "
+                    "AND company_logo_data_url IS NOT NULL AND LOWER(TRIM(company))=LOWER(?) "
+                    "ORDER BY id LIMIT 1",
+                    (company,), one=True,
+                )
+                logo = colleague["company_logo_data_url"] if colleague else None
+    cache[user_id] = logo
+    return logo
+
+
+app.jinja_env.globals["company_logo_url"] = company_logo_url
+
+
 def buyer_outreach_badge(row, prefix=""):
     """The single badge shown to sellers for a buyer's "Open to Outreach"
     setting -- leads dashboard, conversation header. `row` is a user row
@@ -1334,6 +1372,14 @@ def _apply_profile_form(user, form, files=None):
         return photo_error
     remove_photo = form.get("remove_photo") == "on"
 
+    company_logo, company_logo_error = None, None
+    if user["role"] == "buyer":
+        company_logo, company_logo_error = _read_uploaded_vendor_logo(
+            {"logo_upload": files.get("company_logo")}
+        )
+    if company_logo_error:
+        return company_logo_error
+
     address_line1 = form.get("address_line1", "").strip()
     address_line2 = form.get("address_line2", "").strip()
     city = form.get("city", "").strip()
@@ -1376,6 +1422,11 @@ def _apply_profile_form(user, form, files=None):
         dbm.execute("UPDATE users SET photo_data_url=? WHERE id=?", (photo_data_url, user["id"]))
     elif remove_photo:
         dbm.execute("UPDATE users SET photo_data_url=NULL WHERE id=?", (user["id"],))
+    if company_logo:
+        dbm.execute("UPDATE users SET company_logo_data_url=? WHERE id=?", (company_logo, user["id"]))
+    elif form.get("remove_company_logo") == "on" or company_changed:
+        # A new company shouldn't keep showing the old one's logo.
+        dbm.execute("UPDATE users SET company_logo_data_url=NULL WHERE id=?", (user["id"],))
 
     if company_changed and user["role"] == "seller":
         # A seller's vendor listing is 1:1 with them, so this is safe --
@@ -2929,7 +2980,7 @@ def _shape_vendor_row(t, viewer):
         return {
             **t, "ext_kind": "vendor", "ext_title": name,
             "ext_subtitle": t.get("buyer_company"),
-            "ext_logo_url": t.get("buyer_photo"), "ext_initials": name[0].upper(),
+            "ext_logo_url": company_logo_url(t.get("buyer_user_id")) or t.get("buyer_photo"), "ext_initials": name[0].upper(),
             "ext_accent": "var(--brand)",
         }
     return {
@@ -2965,7 +3016,7 @@ def _shape_direct_row(t):
         sub = other["role"].capitalize()
     return {
         **t, "ext_kind": "direct", "ext_title": title, "ext_subtitle": sub,
-        "ext_logo_url": other.get("photo_data_url"), "ext_initials": name[0].upper(),
+        "ext_logo_url": company_logo_url(other.get("id")) or other.get("photo_data_url"), "ext_initials": name[0].upper(),
         "ext_accent": "var(--brand)", "ext_custom_name": t.get("custom_name") or None,
     }
 
@@ -2985,7 +3036,8 @@ def _shape_team_row(t, viewer):
     seed = (names[0] if names else viewer["name"]) or "T"
     return {
         **t, "ext_kind": "teammate", "ext_title": t.get("subject") or display_names,
-        "ext_subtitle": display_names, "ext_logo_url": None,
+        "ext_subtitle": display_names,
+        "ext_logo_url": company_logo_url((others[0] if others else viewer)["id"]),
         "ext_initials": seed[0].upper(), "ext_accent": "var(--brand)",
         "participant_names": names,
     }
@@ -3026,7 +3078,7 @@ def _thread_header_view(thread, info, viewer):
             sub = " \u00b7 ".join(p for p in [buyer.get("title"), buyer.get("company")] if p)
             base = {
                 "kind": "vendor", "title": buyer["name"], "subtitle": sub or None,
-                "logo_url": buyer.get("photo_data_url"), "initials": buyer["name"][0].upper(),
+                "logo_url": company_logo_url(buyer["id"]) or buyer.get("photo_data_url"), "initials": buyer["name"][0].upper(),
                 "accent": "var(--brand)", "block_user_id": None,
             }
         else:
@@ -3042,7 +3094,7 @@ def _thread_header_view(thread, info, viewer):
         sub = " \u00b7 ".join(p for p in [(other.get("role") or "").capitalize(), other.get("company")] if p)
         base = {
             "kind": "direct", "title": other["name"], "subtitle": sub or None,
-            "logo_url": other.get("photo_data_url"), "initials": other["name"][0].upper(),
+            "logo_url": company_logo_url(other["id"]) or other.get("photo_data_url"), "initials": other["name"][0].upper(),
             "accent": "var(--brand)",
             "block_user_id": other["id"] if other.get("role") == "seller" else None,
             "participants": extra or None,
@@ -3063,7 +3115,8 @@ def _thread_header_view(thread, info, viewer):
         base = {
             "kind": "teammate", "title": thread.get("subject") or (", ".join(names) or "Just you"),
             "subtitle": ", ".join(names) if names else "Just you",
-            "logo_url": None, "initials": seed[0].upper(), "accent": "var(--brand)",
+            "logo_url": company_logo_url((others[0] if others else viewer)["id"]),
+            "initials": seed[0].upper(), "accent": "var(--brand)",
             "block_user_id": None, "participants": participants,
         }
     else:
@@ -3667,6 +3720,7 @@ def messages_poll(thread_id):
             "id": m["id"],
             "is_mine": m["sender_user_id"] == g.user["id"],
             "sender_name": m["sender_name"],
+            "sender_logo_url": company_logo_url(m["sender_user_id"]),
             "created_at_display": fmt_time(m["created_at"]),
             "body": m["body"] or "",
             "attachment": attachment,
@@ -4717,7 +4771,7 @@ def admin_thread(thread_id):
         return redirect(url_for("admin_thread", thread_id=thread_id))
     messages = dbm.query(
         "SELECT m.*, u.name sender_name, u.role sender_role FROM messages m "
-        "JOIN users u ON u.id = m.sender_user_id WHERE thread_id=? ORDER BY m.created_at DESC",
+        "JOIN users u ON u.id = m.sender_user_id WHERE thread_id=? ORDER BY m.created_at DESC, m.id DESC",
         (thread_id,),
     )
     mark_thread_read(g.user["id"], thread_id)
@@ -6109,7 +6163,7 @@ def buyer_thread(thread_id):
         # eval_project_shares has its own thread_id column, so once it's
         # joined in, a bare "thread_id" is ambiguous to Postgres -- has to
         # be qualified as m.thread_id (the messages row), not es.thread_id.
-        "WHERE m.thread_id=? ORDER BY m.created_at DESC",
+        "WHERE m.thread_id=? ORDER BY m.created_at DESC, m.id DESC",
         (thread_id,),
     )
     mark_thread_read(g.user["id"], thread_id)
@@ -9468,7 +9522,7 @@ def seller_thread(thread_id):
         return redirect(url_for("seller_thread", thread_id=thread_id))
     messages = dbm.query(
         "SELECT m.*, u.name sender_name, u.role sender_role FROM messages m "
-        "JOIN users u ON u.id = m.sender_user_id WHERE thread_id=? ORDER BY m.created_at DESC",
+        "JOIN users u ON u.id = m.sender_user_id WHERE thread_id=? ORDER BY m.created_at DESC, m.id DESC",
         (thread_id,),
     )
     mark_thread_read(g.user["id"], thread_id)

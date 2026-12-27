@@ -766,6 +766,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand); out
 .msg-bubble { max-width: 70%; padding: 12px 15px; border-radius: 14px; background: var(--page); }
 .msg-bubble.mine { background: var(--brand-tint); margin-left: auto; }
 .msg-meta { font-size: 11.5px; color: var(--ink-muted); margin-bottom: 4px; }
+.mp-mini-logo { display: inline-block; width: 16px; height: 16px; object-fit: contain; background: #fff; border-radius: 4px; vertical-align: -3px; margin-right: 5px; }
 .msg-body { font-size: 14px; color: var(--ink-primary); white-space: pre-wrap; }
 
 /* ---------------------------------------------------------------------

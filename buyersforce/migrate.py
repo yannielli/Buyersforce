@@ -108,6 +108,9 @@ def run_migrations():
             _add_users_country_column_2026_11_08(cur)
             _add_thread_participants_table_2026_11_15(cur)
             _add_threads_custom_name_column_2026_11_15b(cur)
+            _name_sample_sellers_2026_12_27(cur)
+            _add_users_company_logo_column_2026_12_27(cur)
+            _load_sample_messages_2026_12_27(cur)
     finally:
         con.close()
 
@@ -2461,6 +2464,47 @@ def _add_threads_custom_name_column_2026_11_15b(cur):
     time via app.py's rename_thread, not just at creation -- no schema
     change needed there, subject already existed)."""
     cur.execute("ALTER TABLE threads ADD COLUMN IF NOT EXISTS custom_name TEXT")
+
+
+def _name_sample_sellers_2026_12_27(cur):
+    """Kj's ask: every sample account should be a person, not a "<Company>
+    Team" placeholder. Only touches a row still carrying the seeded
+    placeholder name, so a name anyone has since edited is left alone.
+    """
+    cur.execute(
+        "CREATE TABLE IF NOT EXISTS _data_patches (name TEXT PRIMARY KEY, applied_at TEXT)"
+    )
+    patch_name = "name_sample_sellers_2026_12_27"
+    cur.execute("SELECT 1 FROM _data_patches WHERE name = %s", (patch_name,))
+    if cur.fetchone():
+        return
+
+    for email, company, first, last in (
+        ("sam@aegisshield.io", "Aegis Shield", "Sam", "Rios"),
+        ("jen@ironcladid.com", "Ironclad Identity", "Jen", "Park"),
+        ("omar@sentinelgrid.ai", "Sentinel Grid", "Omar", "Haddad"),
+        ("lee@vaultstream.com", "Vaultstream Data Security", "Lee", "Nguyen"),
+    ):
+        cur.execute(
+            "UPDATE users SET name = %s, first_name = %s, last_name = %s "
+            "WHERE email = %s AND name = %s",
+            (f"{first} {last}", first, last, email, f"{company} Team"),
+        )
+
+    cur.execute(
+        "INSERT INTO _data_patches (name, applied_at) VALUES (%s, to_char(now(), 'YYYY-MM-DD HH24:MI:SS'))",
+        (patch_name,),
+    )
+
+
+def _add_users_company_logo_column_2026_12_27(cur):
+    cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS company_logo_data_url TEXT")
+
+
+def _load_sample_messages_2026_12_27(cur):
+    import sample_messages
+
+    sample_messages.load(cur)
 
 
 if __name__ == "__main__":
