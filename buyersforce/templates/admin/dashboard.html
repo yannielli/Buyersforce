@@ -329,12 +329,14 @@
     <td>
       <span style="display:flex; gap:6px; justify-content:flex-end; flex-wrap:wrap;">
         <a class="btn btn-secondary btn-sm" href="{{ url_for('admin_user_edit', user_id=u.id) }}">Edit</a>
+        {% if u.role != 'admin' %}
         <form method="post" action="{{ url_for('admin_view_as', user_id=u.id) }}">
           <button class="btn btn-secondary btn-sm" type="submit">View as</button>
         </form>
         <form method="post" action="{{ url_for('admin_grant_access', user_id=u.id) }}">
           <button class="btn btn-secondary btn-sm" type="submit">Reset access</button>
         </form>
+        {% endif %}
         <form method="post" action="{{ url_for('admin_users_revoke', user_id=u.id) }}"
               onsubmit="return confirm('Remove BuyersForce access for {{ u.name }}? Reversible any time from the Revoked access list below.');">
           <button class="btn btn-ghost btn-sm" type="submit" style="color:var(--danger-ink, #b3261e);">Revoke</button>

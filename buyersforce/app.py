@@ -452,7 +452,7 @@ def company_logo_url(user_id):
     logo = None
     if person:
         company = (person["company"] or "").strip()
-        if person["is_admin"]:
+        if person["is_admin"] or person["role"] == "admin":
             logo = url_for("static", filename="img/favicon.svg")
         elif person["role"] == "seller":
             vendor = seller_company_vendor(person)
@@ -2583,6 +2583,10 @@ def admin_view_as(user_id):
     target = dbm.query("SELECT * FROM users WHERE id = ? AND is_admin = 0", (user_id,), one=True)
     if not target:
         abort(404)
+    if target["role"] == "admin":
+        flash("Sample BuyersForce coworkers don't have their own screens. "
+              "Your conversations with them are under Messages.", "error")
+        return redirect(url_for("admin_dashboard"))
     log_activity(g.user["id"], f"started viewing as {target['name']} ({target['role']})")
     session["impersonator_id"] = g.user["id"]
     session["user_id"] = target["id"]
@@ -2990,7 +2994,14 @@ def _shape_vendor_row(t, viewer):
     }
 
 
-def _shape_direct_row(t):
+def _is_coworker(person, viewer):
+    """Same company and same side (buyer/seller) as viewer -- the same
+    idea of a teammate that company_teammates uses."""
+    company = (viewer["company"] or "").strip().lower()
+    return bool(company) and person["role"] == viewer["role"] and (person["company"] or "").strip().lower() == company
+
+
+def _shape_direct_row(t, viewer):
     """Normalizes a 1:1 'direct' thread row -- already run through
     thread_display_info by _direct_threads_for / admin_messages, so it
     carries 'other_user' (a real counterpart) or the pending-email
@@ -3014,8 +3025,10 @@ def _shape_direct_row(t):
         sub = f"{(other.get('role') or '').capitalize()} · {other['company']}"
     elif other.get("role"):
         sub = other["role"].capitalize()
+    # A 1:1 (or small group) made up only of coworkers is Internal.
+    internal = bool(other) and all(_is_coworker(p, viewer) for p in [other] + list(extra))
     return {
-        **t, "ext_kind": "direct", "ext_title": title, "ext_subtitle": sub,
+        **t, "ext_kind": "direct", "ext_internal": internal, "ext_title": title, "ext_subtitle": sub,
         "ext_logo_url": company_logo_url(other.get("id")) or other.get("photo_data_url"), "ext_initials": name[0].upper(),
         "ext_accent": "var(--brand)", "ext_custom_name": t.get("custom_name") or None,
     }
@@ -3177,8 +3190,18 @@ def _external_threads_for(user, vendor_rows, direct_rows):
     another real person or a not-yet-joined invitee (type='direct',
     already excluding BuyersForce-support/ticket threads -- see
     _direct_threads_for), normalized to one shape and newest-first."""
-    shaped = [_shape_vendor_row(t, user) for t in vendor_rows] + [_shape_direct_row(t) for t in direct_rows]
+    direct = [_shape_direct_row(t, user) for t in direct_rows]
+    shaped = [_shape_vendor_row(t, user) for t in vendor_rows] + [r for r in direct if not r.get("ext_internal")]
     return _sort_alpha_unread_pinned(shaped)
+
+
+def _internal_threads_for(user, team_rows, direct_rows):
+    """The 'Internal' section: team threads plus direct conversations
+    that are only between coworkers."""
+    direct = [_shape_direct_row(t, user) for t in direct_rows]
+    return _sort_alpha_unread_pinned(
+        _shape_team_rows(team_rows, user) + [r for r in direct if r.get("ext_internal")]
+    )
 
 
 def visible_thread_ids(user):
@@ -4716,10 +4739,10 @@ def _admin_messages_sections(user, view):
         direct_threads, saved_direct = split_saved(direct_active)
         team_threads, saved_team = split_saved(team_active)
     return {
-        "internal_threads": _shape_team_rows(team_threads, user),
+        "internal_threads": _internal_threads_for(user, team_threads, direct_threads),
         "external_threads": _external_threads_for(user, [], direct_threads),
         "favorites": _sort_alpha_unread_pinned(
-            _shape_team_rows(saved_team, user) + _external_threads_for(user, [], saved_direct)
+            _internal_threads_for(user, saved_team, saved_direct) + _external_threads_for(user, [], saved_direct)
         ),
     }
 
@@ -5975,10 +5998,10 @@ def _buyer_messages_sections(user, view):
         team_threads, saved_team = split_saved(team_active)
         direct_threads, saved_direct = split_saved(direct_active)
     return {
-        "internal_threads": _shape_team_rows(team_threads, user),
+        "internal_threads": _internal_threads_for(user, team_threads, direct_threads),
         "external_threads": _external_threads_for(user, vendor_threads, direct_threads),
         "favorites": _sort_alpha_unread_pinned(
-            _shape_team_rows(saved_team, user) + _external_threads_for(user, saved_vendor, saved_direct)
+            _internal_threads_for(user, saved_team, saved_direct) + _external_threads_for(user, saved_vendor, saved_direct)
         ),
     }
 
@@ -6031,7 +6054,10 @@ def _direct_threads_for(user):
             )
             row["tickets"] = tickets
             row["latest_ticket"] = tickets[0] if tickets else None
-            support_rows.append(row)
+            suggestion = dbm.query(
+                "SELECT 1 FROM vendor_requests WHERE thread_id=? LIMIT 1", (t["id"],), one=True
+            )
+            (support_rows if tickets or suggestion else direct_rows).append(row)
         else:
             direct_rows.append(row)
     direct_active, direct_archived = split_by_archived(direct_rows)
@@ -9479,10 +9505,10 @@ def _seller_messages_sections(user, view):
         team_threads, saved_team = split_saved(team_active)
         direct_threads, saved_direct = split_saved(direct_active)
     return {
-        "internal_threads": _shape_team_rows(team_threads, user),
+        "internal_threads": _internal_threads_for(user, team_threads, direct_threads),
         "external_threads": _external_threads_for(user, vendor_threads, direct_threads),
         "favorites": _sort_alpha_unread_pinned(
-            _shape_team_rows(saved_team, user) + _external_threads_for(user, saved_vendor, saved_direct)
+            _internal_threads_for(user, saved_team, saved_direct) + _external_threads_for(user, saved_vendor, saved_direct)
         ),
     }
 

@@ -23,6 +23,16 @@ import urllib.request
 RESEND_API_URL = "https://api.resend.com/emails"
 DEFAULT_FROM = "BuyersForce <onboarding@resend.dev>"
 
+# The made-up sample people. Some of their domains may belong to real
+# companies, so nothing is ever emailed to them.
+SAMPLE_ADDRESSES = frozenset((
+    "dana@meridianhealth.com", "priya@meridianhealth.com", "marcus@meridianhealth.com",
+    "grace@northwindbank.com", "tomas@northwindbank.com", "sam@aegisshield.io",
+    "jen@ironcladid.com", "omar@sentinelgrid.ai", "lee@vaultstream.com",
+    "maya@sample.buyersforce.example", "jordan@sample.buyersforce.example",
+    "nina@sample.buyersforce.example",
+))
+
 
 def send_email(to_email, subject, text, reply_to=None, html=None, attachments=None, from_override=None):
     """Best-effort send. Returns True only on a confirmed successful
@@ -56,6 +66,9 @@ def send_email(to_email, subject, text, reply_to=None, html=None, attachments=No
     strings, no content_type field at all -- Resend infers it from the
     filename extension).
     """
+    if (to_email or "").strip().lower() in SAMPLE_ADDRESSES:
+        print(f"[emailer] sample account -- not emailing {to_email}: {subject!r}")
+        return False
     api_key = os.environ.get("RESEND_API_KEY")
     if not api_key:
         print(f"[emailer] RESEND_API_KEY not set -- not emailing {to_email}: {subject!r}")

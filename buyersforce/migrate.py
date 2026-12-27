@@ -111,6 +111,7 @@ def run_migrations():
             _name_sample_sellers_2026_12_27(cur)
             _add_users_company_logo_column_2026_12_27(cur)
             _load_sample_messages_2026_12_27(cur)
+            _load_sample_admin_messages_2026_12_27(cur)
     finally:
         con.close()
 
@@ -2505,6 +2506,12 @@ def _load_sample_messages_2026_12_27(cur):
     import sample_messages
 
     sample_messages.load(cur)
+
+
+def _load_sample_admin_messages_2026_12_27(cur):
+    import sample_admin_messages
+
+    sample_admin_messages.load(cur)
 
 
 if __name__ == "__main__":

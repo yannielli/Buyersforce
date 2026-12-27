@@ -64,7 +64,7 @@
        already say which is which) each row gets a small kind tag.
        2026-11-17, Kj: "how do I know which is which in Favorites?" #}
     {% if show_kind %}
-    <span class="mp-kind-tag" title="{{ 'Internal thread -- only people on it can see it' if t.ext_kind == 'teammate' else 'External thread' }}">{% if t.ext_kind == 'teammate' %}&#128274;{% else %}&#127760;{% endif %}</span>
+    <span class="mp-kind-tag" title="{{ 'Internal thread -- only people on it can see it' if t.ext_kind == 'teammate' or t.ext_internal else 'External thread' }}">{% if t.ext_kind == 'teammate' or t.ext_internal %}&#128274;{% else %}&#127760;{% endif %}</span>
     {% endif %}
   </a>
   <span class="mp-meta">
