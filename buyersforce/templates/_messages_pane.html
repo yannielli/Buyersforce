@@ -181,13 +181,13 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
   <div class="mp-archive-toggle">{% set show_category_tab = true %}{% include "_archive_toggle.html" %}</div>
   <div class="mp-scroll" data-view="{{ view }}" data-list-url="{{ list_url or request.path }}">
     <p class="mp-empty" id="mp-no-match" hidden>Nothing matches.</p>
-    <div class="mp-section-head"><span>&#11088; Favorites</span></div>
+    <button type="button" class="mp-section-head" data-section="favorites" aria-expanded="true"><span class="mp-chevron">&#9662;</span><span>&#11088; Favorites</span><span class="mp-section-unread" hidden></span></button>
     {% for t in favorites %}{{ row(t, thread_route, open_thread_id, list_url, show_kind=true) }}{% endfor %}
 
-    <div class="mp-section-head"><span>&#128274; Internal</span></div>
+    <button type="button" class="mp-section-head" data-section="internal" aria-expanded="true"><span class="mp-chevron">&#9662;</span><span>&#128274; Internal</span><span class="mp-section-unread" hidden></span></button>
     {% for t in internal_threads %}{{ row(t, thread_route, open_thread_id, list_url) }}{% endfor %}
 
-    <div class="mp-section-head"><span>&#127760; External</span></div>
+    <button type="button" class="mp-section-head" data-section="external" aria-expanded="true"><span class="mp-chevron">&#9662;</span><span>&#127760; External</span><span class="mp-section-unread" hidden></span></button>
     {% for t in external_threads %}{{ row(t, thread_route, open_thread_id, list_url) }}{% else %}<p class="mp-empty">Nothing here yet.</p>{% endfor %}
   </div>
 </div>
@@ -218,6 +218,9 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
       <div class="mp-people-group-label">From {{ header.addable_other_label }}</div>
       {% for m in header.addable_other %}<label class="mp-people-opt"><input type="checkbox" name="participant_ids" value="{{ m.id }}"> {{ mini_logo(m.id) }}{{ m.name }}</label>{% endfor %}
       {% endif %}
+      <div class="mp-people-group-label">What they can see</div>
+      <label class="mp-people-opt"><input type="radio" name="history" value="latest" checked> Just the latest message (and new replies)</label>
+      <label class="mp-people-opt"><input type="radio" name="history" value="all"> All messages in this thread</label>
       <button class="btn btn-primary btn-sm" type="submit" style="margin-top:6px; width:100%;">Add selected</button>
     </form>
     {% endif %}
@@ -314,6 +317,8 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
   {% else %}
   <div class="mp-audience mp-audience-external">&#127760; External &mdash; {% if header.outsiders %}includes people outside your company: {{ header.outsiders|join(', ') }}{% else %}this goes outside your company{% endif %}.</div>
   {% endif %}
+
+  {% if header.partial_history %}<p class="hint mp-archived-note">You were added partway through, so earlier messages aren't shown.</p>{% endif %}
 
   {% if is_deleted %}<p class="hint mp-archived-note">This conversation is archived. It'll be gone for good in 30 days unless you restore it.</p>{% endif %}
 

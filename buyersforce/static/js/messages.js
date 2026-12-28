@@ -124,6 +124,10 @@
   let category = sessionStorage.getItem("mpCategory") || "";
   let bodyHits = new Set();
 
+  // Which sections are folded away, remembered on this device.
+  let collapsed = [];
+  try { collapsed = JSON.parse(localStorage.getItem("mpCollapsed")) || []; } catch (e) { collapsed = []; }
+
   const apply = () => {
     const q = search.value.trim().toLowerCase();
     let shown = 0;
@@ -136,20 +140,41 @@
     });
     const filtering = Boolean(q || category);
     scroll.querySelectorAll(".mp-section-head").forEach((head) => {
+      // Searching or filtering opens every section so no match stays hidden.
+      const closed = !filtering && collapsed.includes(head.dataset.section);
       let next = head.nextElementSibling;
       let any = false;
+      let unread = 0;
       while (next && !next.classList.contains("mp-section-head")) {
-        if (next.matches("[data-row]") && !next.hidden) any = true;
+        if (next.matches("[data-row]")) {
+          if (!next.hidden) any = true;
+          if (next.dataset.unread === "1") unread += 1;
+          if (closed) next.hidden = true;
+        } else if (next.matches(".mp-empty")) {
+          next.hidden = filtering || closed;
+        }
         next = next.nextElementSibling;
       }
       head.hidden = filtering && !any;
+      head.setAttribute("aria-expanded", String(!closed));
+      const badge = head.querySelector(".mp-section-unread");
+      badge.textContent = `${unread} unread`;
+      badge.hidden = !(closed && unread);
     });
-    scroll.querySelectorAll(".mp-empty:not(#mp-no-match)").forEach((p) => { p.hidden = filtering; });
     noMatch.hidden = !(filtering && shown === 0);
     catTab.classList.toggle("active", Boolean(category));
     allTab.classList.toggle("active", !category && !archivedView);
     catButton.querySelector("span").textContent = category || "Category";
   };
+
+  scroll.querySelectorAll(".mp-section-head").forEach((head) => {
+    head.addEventListener("click", () => {
+      const key = head.dataset.section;
+      collapsed = collapsed.includes(key) ? collapsed.filter((k) => k !== key) : [...collapsed, key];
+      try { localStorage.setItem("mpCollapsed", JSON.stringify(collapsed)); } catch (e) { /* private window */ }
+      apply();
+    });
+  });
 
   catButton.addEventListener("click", (e) => { e.stopPropagation(); catList.hidden = !catList.hidden; });
   catList.addEventListener("click", (e) => {

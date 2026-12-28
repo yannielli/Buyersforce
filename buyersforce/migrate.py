@@ -113,6 +113,7 @@ def run_migrations():
             _load_sample_messages_2026_12_27(cur)
             _load_sample_admin_messages_2026_12_27(cur)
             _add_message_organizer_tables_2026_12_28(cur)
+            _add_participant_history_start_2026_12_28(cur)
     finally:
         con.close()
 
@@ -163,6 +164,15 @@ def _add_message_organizer_tables_2026_12_28(cur):
     PRIMARY KEY (meeting_id, user_id)
 )
         """
+    )
+
+
+def _add_participant_history_start_2026_12_28(cur):
+    # "Add people" can share just the latest message instead of the whole
+    # thread. 0 means everything, which keeps everyone already added as is.
+    cur.execute(
+        "ALTER TABLE thread_participants ADD COLUMN IF NOT EXISTS "
+        "history_from_message_id INTEGER NOT NULL DEFAULT 0"
     )
 
 

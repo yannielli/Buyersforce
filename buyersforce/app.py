@@ -1305,6 +1305,8 @@ def message_attachment(message_id):
     # this message's thread -- same access rule as reading the thread at
     # all, so there's no separate check to keep in sync here.
     _load_thread_for_user(msg["thread_id"], g.user)
+    if msg["id"] < history_start(g.user["id"], msg["thread_id"]):
+        abort(403)
     resp = _send_decoded_attachment(
         msg["attachment_data_url"], msg["attachment_content_type"], msg["attachment_filename"]
     )
@@ -3186,6 +3188,7 @@ def _thread_header_view(thread, info, viewer):
     base["internal"] = thread_is_internal(thread, viewer, people)
     base["menu"] = thread_menu_data(thread, viewer, people)
     base["outsiders"] = [p["name"] for p in people if not _is_coworker(p, viewer)]
+    base["partial_history"] = history_start(viewer["id"], thread["id"]) > 0
     return base
 
 
@@ -3399,6 +3402,17 @@ def last_read_message_id(user_id, thread_id):
         (user_id, thread_id), one=True,
     )
     return row["last_read_message_id"] if row else 0
+
+
+def history_start(user_id, thread_id):
+    """The first message id this person may see on a thread. 0 (everything)
+    unless they were added with "just the latest message". Every place that
+    shows message text or files must respect it."""
+    row = dbm.query(
+        "SELECT history_from_message_id FROM thread_participants WHERE thread_id=? AND user_id=?",
+        (thread_id, user_id), one=True,
+    )
+    return row["history_from_message_id"] if row else 0
 
 
 def mark_thread_read(user_id, thread_id):
@@ -3692,12 +3706,17 @@ def add_thread_participants(thread_id):
     valid_ids = {p["id"] for p in addable["team"] + addable["other"]}
     new_ids = {int(v) for v in request.form.getlist("participant_ids") if v.isdigit()}
     new_ids &= valid_ids
+    # Nobody can hand out more history than they can see themselves.
+    start = history_start(g.user["id"], thread_id)
+    if request.form.get("history") != "all":
+        latest = dbm.query("SELECT MAX(id) AS id FROM messages WHERE thread_id=?", (thread_id,), one=True)
+        start = max(start, latest["id"] or 0)
     added = 0
     for pid in new_ids:
         dbm.execute(
-            "INSERT INTO thread_participants (thread_id, user_id) VALUES (?, ?) "
-            "ON CONFLICT DO NOTHING",
-            (thread_id, pid),
+            "INSERT INTO thread_participants (thread_id, user_id, history_from_message_id) VALUES (?, ?, ?) "
+            "ON CONFLICT DO NOTHING RETURNING user_id",
+            (thread_id, pid, start),
         )
         added += 1
     flash(f"Added {added} {'person' if added == 1 else 'people'} to the thread." if added
@@ -3801,8 +3820,11 @@ def search_messages():
     like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
     marks = ",".join("?" * len(ids))
     rows = dbm.query(
-        f"SELECT DISTINCT thread_id FROM messages WHERE thread_id IN ({marks}) AND LOWER(body) LIKE ?",
-        tuple(ids) + (like,),
+        f"SELECT DISTINCT m.thread_id FROM messages m "
+        "LEFT JOIN thread_participants tp ON tp.thread_id = m.thread_id AND tp.user_id = ? "
+        f"WHERE m.thread_id IN ({marks}) AND LOWER(m.body) LIKE ? "
+        "AND m.id >= COALESCE(tp.history_from_message_id, 0)",
+        (g.user["id"],) + tuple(ids) + (like,),
     )
     return jsonify({"thread_ids": [r["thread_id"] for r in rows]})
 
@@ -4010,8 +4032,8 @@ def messages_poll(thread_id):
         "es.id share_id, es.filename share_filename FROM messages m "
         "JOIN users u ON u.id = m.sender_user_id "
         "LEFT JOIN eval_project_shares es ON es.message_id = m.id "
-        "WHERE m.thread_id=? AND m.id > ? ORDER BY m.id ASC",
-        (thread_id, after),
+        "WHERE m.thread_id=? AND m.id > ? AND m.id >= ? ORDER BY m.id ASC",
+        (thread_id, after, history_start(g.user["id"], thread_id)),
     )
     if rows:
         mark_thread_read(g.user["id"], thread_id)
@@ -5083,8 +5105,9 @@ def admin_thread(thread_id):
         return redirect(url_for("admin_thread", thread_id=thread_id))
     messages = dbm.query(
         "SELECT m.*, u.name sender_name, u.role sender_role FROM messages m "
-        "JOIN users u ON u.id = m.sender_user_id WHERE thread_id=? ORDER BY m.created_at DESC, m.id DESC",
-        (thread_id,),
+        "JOIN users u ON u.id = m.sender_user_id WHERE thread_id=? AND m.id >= ? "
+        "ORDER BY m.created_at DESC, m.id DESC",
+        (thread_id, history_start(g.user["id"], thread_id)),
     )
     new_after = last_read_message_id(g.user["id"], thread_id)
     mark_thread_read(g.user["id"], thread_id)
@@ -6398,7 +6421,7 @@ def _create_team_thread(user, thread_route):
     )
     for pid in {user["id"]} | teammate_ids:
         dbm.execute(
-            "INSERT INTO thread_participants (thread_id, user_id) VALUES (?, ?)", (thread_id, pid)
+            "INSERT INTO thread_participants (thread_id, user_id) VALUES (?, ?) RETURNING user_id", (thread_id, pid)
         )
     error = _insert_thread_message(thread_id, user["id"], body, request.files.get("attachment"))
     if error:
@@ -6485,8 +6508,8 @@ def buyer_thread(thread_id):
         # eval_project_shares has its own thread_id column, so once it's
         # joined in, a bare "thread_id" is ambiguous to Postgres -- has to
         # be qualified as m.thread_id (the messages row), not es.thread_id.
-        "WHERE m.thread_id=? ORDER BY m.created_at DESC, m.id DESC",
-        (thread_id,),
+        "WHERE m.thread_id=? AND m.id >= ? ORDER BY m.created_at DESC, m.id DESC",
+        (thread_id, history_start(g.user["id"], thread_id)),
     )
     new_after = last_read_message_id(g.user["id"], thread_id)
     mark_thread_read(g.user["id"], thread_id)
@@ -8772,6 +8795,8 @@ def buyer_download_share(share_id):
     if not share:
         abort(404)
     _load_thread_for_user(share["thread_id"], g.user)
+    if (share["message_id"] or 0) < history_start(g.user["id"], share["thread_id"]):
+        abort(403)
     resp = _send_decoded_attachment(share["data_url"], share["content_type"], share["filename"])
     if resp is None:
         abort(404)
@@ -9842,8 +9867,9 @@ def seller_thread(thread_id):
         return redirect(url_for("seller_thread", thread_id=thread_id))
     messages = dbm.query(
         "SELECT m.*, u.name sender_name, u.role sender_role FROM messages m "
-        "JOIN users u ON u.id = m.sender_user_id WHERE thread_id=? ORDER BY m.created_at DESC, m.id DESC",
-        (thread_id,),
+        "JOIN users u ON u.id = m.sender_user_id WHERE thread_id=? AND m.id >= ? "
+        "ORDER BY m.created_at DESC, m.id DESC",
+        (thread_id, history_start(g.user["id"], thread_id)),
     )
     new_after = last_read_message_id(g.user["id"], thread_id)
     mark_thread_read(g.user["id"], thread_id)

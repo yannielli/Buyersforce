@@ -624,6 +624,8 @@ CREATE TABLE thread_participants (
     thread_id INTEGER NOT NULL REFERENCES threads(id),
     user_id INTEGER NOT NULL REFERENCES users(id),
     added_at TEXT NOT NULL DEFAULT (to_char(now(), 'YYYY-MM-DD HH24:MI:SS')),
+    -- First message this person may see; 0 = the whole thread.
+    history_from_message_id INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (thread_id, user_id)
 );
 

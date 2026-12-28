@@ -1355,3 +1355,9 @@ Known rough edges worth remembering, not yet fixed:
   scheduled from a conversation (`thread_meetings`,
   `thread_meeting_attendees`, shown on every role's Calendar, no emails).
   Not built: flag colors, to-do reminders.
+  "Add people" asks what the newcomer sees: the latest message onward
+  (default) or the whole thread (`thread_participants.
+  history_from_message_id`, checked by `history_start()`). Any new place
+  that shows message text or files must respect it.
+  Sidebar sections (Favorites, Internal, External) collapse; the choice is
+  remembered per device, and search or the category filter opens them all.
