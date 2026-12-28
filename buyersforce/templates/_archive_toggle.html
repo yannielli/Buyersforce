@@ -14,6 +14,14 @@
 {% set base = list_url or request.path %}
 <div class="folder-tabs">
   <a href="{{ base }}" class="{{ 'active' if view == 'active' }}">All conversations</a>
+  {% if show_category_tab %}
+  <span class="mp-cat-tab">
+    <button type="button" id="mp-cat-button" aria-haspopup="true"><span>Category</span> &#9662;</button>
+    <span class="mp-cat-list" id="mp-cat-list" hidden>
+      {% for c in (category_options(g.user) + [TODO_FILTER_NAME])|sort(case_sensitive=false) %}<button type="button" data-category="{{ c }}">{{ c }}</button>{% endfor %}
+    </span>
+  </span>
+  {% endif %}
   <a href="{{ base }}?view=archived" class="{{ 'active' if view == 'archived' }}">Archived</a>
 </div>
 {% if view == 'archived' %}

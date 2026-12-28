@@ -580,6 +580,11 @@ def load_logged_in_user():
     # an earlier version keyed off engineering_status='none', which
     # only duplicated Support Queue's own "not yet decided" set instead
     # of meaning anything distinct about Engineering Queue itself.
+    g.calendar_count = dbm.query(
+        "SELECT COUNT(*) AS n FROM thread_meeting_attendees a JOIN thread_meetings m ON m.id = a.meeting_id "
+        "WHERE a.user_id=? AND a.response='invited' AND m.status='scheduled' AND m.starts_at >= ?",
+        (g.user["id"], datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")), one=True
+    )["n"] if g.user else 0
     if g.user and g.user["role"] == "admin":
         g.support_queue_count = dbm.query(
             "SELECT COUNT(*) AS n FROM threads t " + thread_reads_join_sql() + " "
@@ -2971,6 +2976,25 @@ def _addable_people_for(info, viewer):
     return {"team": [], "other": [], "other_label": None}
 
 
+def _addable_for_thread(thread, info, viewer):
+    """_addable_people_for, narrowed to coworkers on an Internal thread so
+    that adding people can never turn it External."""
+    addable = _addable_people_for(info, viewer)
+    if thread_is_internal(thread, viewer):
+        ids = [p["id"] for p in addable["team"] + addable["other"]]
+        allowed = set()
+        for uid in ids:
+            person = dbm.query("SELECT email, role FROM users WHERE id=?", (uid,), one=True)
+            if person and _is_coworker(person, viewer):
+                allowed.add(uid)
+        addable = {
+            "team": [p for p in addable["team"] if p["id"] in allowed],
+            "other": [p for p in addable["other"] if p["id"] in allowed],
+            "other_label": addable["other_label"],
+        }
+    return addable
+
+
 def _shape_vendor_row(t, viewer):
     """Normalizes a buyer's or seller's type='vendor' thread row into the
     common shape the single-line External row (and the open-thread
@@ -2992,13 +3016,6 @@ def _shape_vendor_row(t, viewer):
         "ext_logo_url": vendor_display_logo_url(t), "ext_initials": t["initials"],
         "ext_accent": t["accent"],
     }
-
-
-def _is_coworker(person, viewer):
-    """Same company and same side (buyer/seller) as viewer -- the same
-    idea of a teammate that company_teammates uses."""
-    company = (viewer["company"] or "").strip().lower()
-    return bool(company) and person["role"] == viewer["role"] and (person["company"] or "").strip().lower() == company
 
 
 def _shape_direct_row(t, viewer):
@@ -3025,10 +3042,8 @@ def _shape_direct_row(t, viewer):
         sub = f"{(other.get('role') or '').capitalize()} · {other['company']}"
     elif other.get("role"):
         sub = other["role"].capitalize()
-    # A 1:1 (or small group) made up only of coworkers is Internal.
-    internal = bool(other) and all(_is_coworker(p, viewer) for p in [other] + list(extra))
     return {
-        **t, "ext_kind": "direct", "ext_internal": internal, "ext_title": title, "ext_subtitle": sub,
+        **t, "ext_kind": "direct", "ext_title": title, "ext_subtitle": sub,
         "ext_logo_url": company_logo_url(other.get("id")) or other.get("photo_data_url"), "ext_initials": name[0].upper(),
         "ext_accent": "var(--brand)", "ext_custom_name": t.get("custom_name") or None,
     }
@@ -3057,14 +3072,14 @@ def _shape_team_row(t, viewer):
 
 
 def _shape_team_rows(rows, user):
-    """Shapes a list of raw 'teammate' thread rows for a sidebar section,
+    """Shapes a list of raw 'teammate' thread rows for the sidebar,
     first enriching each with its real participant list (team_rows
     comes straight off a plain SQL join with no participants attached
     yet, unlike direct/vendor rows -- without this an unnamed group
     thread's title falls back to "Just you" instead of who's actually
-    on it), then applies the alphabetical/unread-pinned sidebar sort."""
+    on it)."""
     enriched = [{**dict(t), **thread_display_info(t, user)} for t in rows]
-    return _sort_alpha_unread_pinned([_shape_team_row(t, user) for t in enriched])
+    return [_shape_team_row(t, user) for t in enriched]
 
 
 def _thread_header_view(thread, info, viewer):
@@ -3156,7 +3171,7 @@ def _thread_header_view(thread, info, viewer):
         base["rename_value"] = ""
 
     if kind in ("teammate", "vendor", "direct"):
-        addable = _addable_people_for(info, viewer)
+        addable = _addable_for_thread(thread, info, viewer)
         base["addable_team"] = addable["team"]
         base["addable_other"] = addable["other"]
         base["addable_other_label"] = addable["other_label"]
@@ -3167,6 +3182,10 @@ def _thread_header_view(thread, info, viewer):
         base["addable_other_label"] = None
         base["can_add_people"] = False
 
+    people = thread_people(thread, viewer)
+    base["internal"] = thread_is_internal(thread, viewer, people)
+    base["menu"] = thread_menu_data(thread, viewer, people)
+    base["outsiders"] = [p["name"] for p in people if not _is_coworker(p, viewer)]
     return base
 
 
@@ -3184,24 +3203,135 @@ def _sort_alpha_unread_pinned(rows):
     return unread + read
 
 
-def _external_threads_for(user, vendor_rows, direct_rows):
-    """The 'External' section for Messages: vendor conversations (type=
-    'vendor' -- empty for admin, who has none) plus genuine 1:1s with
-    another real person or a not-yet-joined invitee (type='direct',
-    already excluding BuyersForce-support/ticket threads -- see
-    _direct_threads_for), normalized to one shape and newest-first."""
-    direct = [_shape_direct_row(t, user) for t in direct_rows]
-    shaped = [_shape_vendor_row(t, user) for t in vendor_rows] + [r for r in direct if not r.get("ext_internal")]
-    return _sort_alpha_unread_pinned(shaped)
+# Personal email providers never count as "a company": two gmail.com
+# addresses are not coworkers.
+PERSONAL_EMAIL_DOMAINS = {
+    "gmail.com", "googlemail.com", "yahoo.com", "outlook.com", "hotmail.com", "live.com",
+    "msn.com", "icloud.com", "me.com", "mac.com", "aol.com", "proton.me", "protonmail.com",
+    "gmx.com", "mail.com", "zoho.com", "comcast.net",
+}
 
 
-def _internal_threads_for(user, team_rows, direct_rows):
-    """The 'Internal' section: team threads plus direct conversations
-    that are only between coworkers."""
-    direct = [_shape_direct_row(t, user) for t in direct_rows]
-    return _sort_alpha_unread_pinned(
-        _shape_team_rows(team_rows, user) + [r for r in direct if r.get("ext_internal")]
+def _email_domain(email):
+    return (email or "").rsplit("@", 1)[-1].strip().lower() if "@" in (email or "") else ""
+
+
+def _is_coworker(person, viewer):
+    """Internal means same company email domain. BuyersForce's own admin
+    accounts are all coworkers of each other, whatever email they use."""
+    if person["role"] == "admin" and viewer["role"] == "admin":
+        return True
+    domain = _email_domain(viewer["email"])
+    return bool(domain) and domain not in PERSONAL_EMAIL_DOMAINS and _email_domain(person["email"]) == domain
+
+
+def thread_people(thread, viewer):
+    """Every real account on a thread other than the viewer."""
+    ids = {r["user_id"] for r in dbm.query(
+        "SELECT user_id FROM thread_participants WHERE thread_id=?", (thread["id"],)
+    )}
+    if thread["type"] == "vendor":
+        ids.add(thread["buyer_user_id"])
+        vendor = dbm.query("SELECT seller_user_id FROM vendors WHERE id=?", (thread["vendor_id"],), one=True)
+        if vendor:
+            ids.add(vendor["seller_user_id"])
+    elif thread["type"] == "direct":
+        ids.update((thread["participant_a_id"], thread["participant_b_id"]))
+    ids.discard(None)
+    ids.discard(viewer["id"])
+    if not ids:
+        return []
+    marks = ",".join("?" * len(ids))
+    return dbm.query(f"SELECT * FROM users WHERE id IN ({marks}) ORDER BY name", tuple(ids))
+
+
+def thread_is_internal(thread, viewer, people=None):
+    """Computed every time from who is actually on the thread, so nobody
+    can switch it by hand: one outside person makes it External."""
+    if thread["type"] not in ("teammate", "direct"):
+        return False
+    people = thread_people(thread, viewer) if people is None else people
+    if not all(_is_coworker(p, viewer) for p in people):
+        return False
+    invited = thread.get("external_email")
+    if thread["type"] == "direct" and thread.get("participant_b_id") is None and invited:
+        return _is_coworker({"email": invited, "role": None}, viewer)
+    return True
+
+
+def _category_names(user_id, thread_id):
+    return [r["name"] for r in dbm.query(
+        "SELECT name FROM thread_categories WHERE user_id=? AND thread_id=? ORDER BY LOWER(name)",
+        (user_id, thread_id),
+    )]
+
+
+def _local_input_value(utc_str):
+    """A stored UTC time as the value of a <input type=datetime-local>."""
+    if not utc_str:
+        return ""
+    dt = pytz.UTC.localize(datetime.strptime(utc_str, "%Y-%m-%d %H:%M:%S"))
+    return dt.astimezone(_display_timezone()).strftime("%Y-%m-%dT%H:%M")
+
+
+def _utc_from_input(value):
+    """The reverse: a datetime-local value in the viewer's time zone to a
+    stored UTC string, or None if empty or unreadable."""
+    try:
+        dt = datetime.strptime(value or "", "%Y-%m-%dT%H:%M")
+    except ValueError:
+        return None
+    return _display_timezone().localize(dt).astimezone(pytz.UTC).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def thread_menu_data(row, viewer, people=None):
+    """What a conversation's right-click menu, category filter, search box
+    and meeting picker need to know about it."""
+    people = thread_people(row, viewer) if people is None else people
+    todo = dbm.query(
+        "SELECT due_at FROM thread_todos WHERE user_id=? AND thread_id=?", (viewer["id"], row["id"]), one=True
     )
+    categories = _category_names(viewer["id"], row["id"])
+    return {
+        "categories": categories,
+        "has_todo": bool(todo),
+        "todo_due": todo["due_at"] if todo else None,
+        "todo_input": _local_input_value(todo["due_at"]) if todo else "",
+        "people": [{"id": p["id"], "name": p["name"], "company": p["company"] or ""} for p in people],
+    }
+
+
+def _decorate(shaped, viewer):
+    out = []
+    for r in shaped:
+        people = thread_people(r, viewer)
+        data = thread_menu_data(r, viewer, people)
+        words = [r.get("ext_title"), r.get("ext_subtitle"), r.get("subject"), r.get("custom_name"),
+                 r.get("external_email")] + data["categories"]
+        for p in people:
+            words += [p["name"], p["company"], p["email"]]
+        internal = thread_is_internal(r, viewer, people)
+        out.append({**r, **data, "ext_internal": internal,
+                    "search_text": " ".join(w for w in words if w).lower()})
+    return out
+
+
+def _message_sections(user, open_rows, saved_rows):
+    """Internal / External / Favorites for all three Messages pages.
+    open_rows and saved_rows are (vendor_rows, team_rows, direct_rows)."""
+    def shape(vendor_rows, team_rows, direct_rows):
+        return _decorate(
+            [_shape_vendor_row(t, user) for t in vendor_rows]
+            + _shape_team_rows(team_rows, user)
+            + [_shape_direct_row(t, user) for t in direct_rows],
+            user,
+        )
+    rows = shape(*open_rows)
+    return {
+        "internal_threads": _sort_alpha_unread_pinned([r for r in rows if r["ext_internal"]]),
+        "external_threads": _sort_alpha_unread_pinned([r for r in rows if not r["ext_internal"]]),
+        "favorites": _sort_alpha_unread_pinned(shape(*saved_rows)),
+    }
 
 
 def visible_thread_ids(user):
@@ -3261,6 +3391,14 @@ def unread_count_for(user):
         if m["id"] > last_read.get(m["thread_id"], 0):
             unread.add(m["thread_id"])
     return len(unread)
+
+
+def last_read_message_id(user_id, thread_id):
+    row = dbm.query(
+        "SELECT last_read_message_id FROM thread_reads WHERE user_id=? AND thread_id=?",
+        (user_id, thread_id), one=True,
+    )
+    return row["last_read_message_id"] if row else 0
 
 
 def mark_thread_read(user_id, thread_id):
@@ -3550,7 +3688,7 @@ def add_thread_participants(thread_id):
         flash("You can't add people to this conversation.", "error")
         return redirect(_safe_redirect_target(request.form.get("next"), url_for(_messages_route_for(g.user))))
     info = thread_display_info(thread, g.user)
-    addable = _addable_people_for(info, g.user)
+    addable = _addable_for_thread(thread, info, g.user)
     valid_ids = {p["id"] for p in addable["team"] + addable["other"]}
     new_ids = {int(v) for v in request.form.getlist("participant_ids") if v.isdigit()}
     new_ids &= valid_ids
@@ -3585,6 +3723,163 @@ def rename_thread(thread_id):
     else:
         dbm.execute("UPDATE threads SET custom_name=? WHERE id=?", (name or None, thread_id))
     return redirect(_safe_redirect_target(request.form.get("next"), url_for(_thread_route_for(g.user), thread_id=thread_id)))
+
+
+# ---------------------------------------------------------------------------
+# Categories, to-dos, search and meetings on Messages. Categories and
+# to-dos are personal: nobody else on a conversation sees them.
+# ---------------------------------------------------------------------------
+PRESET_CATEGORIES = ["Clients", "Peers", "Projects", "Vendors"]
+TODO_FILTER_NAME = "To-Dos"
+
+
+def category_options(user):
+    """The pick list: the presets plus this person's own, alphabetical."""
+    names = {n.lower(): n for n in PRESET_CATEGORIES}
+    for r in dbm.query("SELECT DISTINCT name FROM thread_categories WHERE user_id=?", (user["id"],)):
+        names.setdefault(r["name"].lower(), r["name"])
+    return sorted(names.values(), key=str.lower)
+
+
+app.jinja_env.globals["category_options"] = category_options
+app.jinja_env.globals["TODO_FILTER_NAME"] = TODO_FILTER_NAME
+
+
+def _back_from_thread_action(thread_id):
+    return redirect(_safe_redirect_target(
+        request.form.get("next"), url_for(_thread_route_for(g.user), thread_id=thread_id)
+    ))
+
+
+@app.route("/app/messages/<int:thread_id>/categories", methods=("POST",))
+@login_required
+def set_thread_categories(thread_id):
+    _load_thread_for_user(thread_id, g.user)
+    known = {n.lower(): n for n in category_options(g.user)}
+    chosen = {}
+    for name in request.form.getlist("categories") + [request.form.get("new_category", "")]:
+        name = " ".join(name.split())[:40]
+        if name and name.lower() != TODO_FILTER_NAME.lower():
+            chosen[name.lower()] = known.get(name.lower(), name)
+    dbm.execute(
+        "DELETE FROM thread_categories WHERE user_id=? AND thread_id=?", (g.user["id"], thread_id)
+    )
+    for name in chosen.values():
+        dbm.execute(
+            "INSERT INTO thread_categories (user_id, thread_id, name) VALUES (?, ?, ?) RETURNING user_id",
+            (g.user["id"], thread_id, name),
+        )
+    flash("Categories saved.", "success")
+    return _back_from_thread_action(thread_id)
+
+
+@app.route("/app/messages/<int:thread_id>/todo", methods=("POST",))
+@login_required
+def set_thread_todo(thread_id):
+    _load_thread_for_user(thread_id, g.user)
+    dbm.execute("DELETE FROM thread_todos WHERE user_id=? AND thread_id=?", (g.user["id"], thread_id))
+    if request.form.get("done"):
+        flash("To-do removed.", "success")
+    else:
+        dbm.execute(
+            "INSERT INTO thread_todos (user_id, thread_id, due_at) VALUES (?, ?, ?) RETURNING user_id",
+            (g.user["id"], thread_id, _utc_from_input(request.form.get("due_at"))),
+        )
+        flash("Added to your To-Dos.", "success")
+    return _back_from_thread_action(thread_id)
+
+
+@app.route("/app/messages/search")
+@login_required
+def search_messages():
+    """Ids of the viewer's own conversations whose message text contains q.
+    Names and categories are matched in the browser."""
+    q = request.args.get("q", "").strip().lower()
+    ids = visible_thread_ids(g.user)
+    if len(q) < 2 or not ids:
+        return jsonify({"thread_ids": []})
+    like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    marks = ",".join("?" * len(ids))
+    rows = dbm.query(
+        f"SELECT DISTINCT thread_id FROM messages WHERE thread_id IN ({marks}) AND LOWER(body) LIKE ?",
+        tuple(ids) + (like,),
+    )
+    return jsonify({"thread_ids": [r["thread_id"] for r in rows]})
+
+
+@app.route("/app/messages/<int:thread_id>/meeting", methods=("POST",))
+@login_required
+def schedule_thread_meeting(thread_id):
+    thread = _load_thread_for_user(thread_id, g.user)
+    on_thread = {p["id"] for p in thread_people(thread, g.user)}
+    invited = {int(v) for v in request.form.getlist("attendee_ids") if v.isdigit()} & on_thread
+    starts_at = _utc_from_input(request.form.get("starts_at"))
+    if not invited or not starts_at:
+        flash("Pick a date and time and at least one person.", "error")
+        return _back_from_thread_action(thread_id)
+    meeting_id = dbm.execute(
+        "INSERT INTO thread_meetings (thread_id, organizer_user_id, title, starts_at, note) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (thread_id, g.user["id"], request.form.get("title", "").strip()[:120] or "Meeting",
+         starts_at, request.form.get("note", "").strip()[:500]),
+    )
+    for uid in invited:
+        dbm.execute(
+            "INSERT INTO thread_meeting_attendees (meeting_id, user_id) VALUES (?, ?) RETURNING user_id",
+            (meeting_id, uid),
+        )
+    flash(f"Meeting added to the Calendar for you and {len(invited)} "
+          f"{'person' if len(invited) == 1 else 'people'}.", "success")
+    return _back_from_thread_action(thread_id)
+
+
+@app.route("/app/meetings/<int:meeting_id>/<action>", methods=("POST",))
+@login_required
+def thread_meeting_action(meeting_id, action):
+    meeting = dbm.query("SELECT * FROM thread_meetings WHERE id=?", (meeting_id,), one=True)
+    if not meeting:
+        abort(404)
+    if action == "cancel" and meeting["organizer_user_id"] == g.user["id"]:
+        dbm.execute("UPDATE thread_meetings SET status='cancelled' WHERE id=?", (meeting_id,))
+        flash("Meeting cancelled.", "success")
+    elif action in ("accepted", "declined"):
+        dbm.execute(
+            "UPDATE thread_meeting_attendees SET response=? WHERE meeting_id=? AND user_id=?",
+            (action, meeting_id, g.user["id"]),
+        )
+        flash(f"Meeting {action}.", "success")
+    else:
+        abort(403)
+    return redirect(_safe_redirect_target(request.form.get("next"), url_for(_messages_route_for(g.user))))
+
+
+def my_thread_meetings(user):
+    """Meetings set up from Messages that this person organized or was
+    invited to."""
+    rows = dbm.query(
+        "SELECT m.*, u.name organizer_name FROM thread_meetings m JOIN users u ON u.id = m.organizer_user_id "
+        "WHERE m.organizer_user_id=? OR EXISTS (SELECT 1 FROM thread_meeting_attendees a "
+        "WHERE a.meeting_id=m.id AND a.user_id=?) ORDER BY m.starts_at",
+        (user["id"], user["id"]),
+    )
+    out = []
+    for m in rows:
+        attendees = dbm.query(
+            "SELECT u.id, u.name, a.response FROM thread_meeting_attendees a JOIN users u ON u.id = a.user_id "
+            "WHERE a.meeting_id=? ORDER BY u.name", (m["id"],),
+        )
+        mine = next((a["response"] for a in attendees if a["id"] == user["id"]), None)
+        out.append({**m, "attendees": attendees, "my_response": mine})
+    return out
+
+
+app.jinja_env.globals["my_thread_meetings"] = my_thread_meetings
+
+
+@app.route("/app/admin/schedule")
+@admin_required
+def admin_schedule():
+    return render_template("admin/schedule.html")
 
 
 @app.route("/app/messages/bulk", methods=("POST",))
@@ -4738,13 +5033,7 @@ def _admin_messages_sections(user, view):
     else:
         direct_threads, saved_direct = split_saved(direct_active)
         team_threads, saved_team = split_saved(team_active)
-    return {
-        "internal_threads": _internal_threads_for(user, team_threads, direct_threads),
-        "external_threads": _external_threads_for(user, [], direct_threads),
-        "favorites": _sort_alpha_unread_pinned(
-            _internal_threads_for(user, saved_team, saved_direct) + _external_threads_for(user, [], saved_direct)
-        ),
-    }
+    return _message_sections(user, ([], team_threads, direct_threads), ([], saved_team, saved_direct))
 
 
 @app.route("/app/admin/messages/team/new", methods=("POST",))
@@ -4797,6 +5086,7 @@ def admin_thread(thread_id):
         "JOIN users u ON u.id = m.sender_user_id WHERE thread_id=? ORDER BY m.created_at DESC, m.id DESC",
         (thread_id,),
     )
+    new_after = last_read_message_id(g.user["id"], thread_id)
     mark_thread_read(g.user["id"], thread_id)
     info = thread_display_info(thread, g.user)
     # A buyer/seller's support requests all land in the same direct thread
@@ -4822,6 +5112,7 @@ def admin_thread(thread_id):
     common_kwargs = dict(
         thread=thread, messages=messages, info=info,
         support_requests=support_requests, category_labels=SUPPORT_CATEGORY_LABELS,
+        new_after=new_after,
         is_deleted=thread_is_deleted(g.user["id"], thread_id),
         is_saved=thread_flag_value(g.user["id"], thread_id, "is_saved"),
         is_flagged=thread_flag_value(g.user["id"], thread_id, "is_flagged"),
@@ -5997,13 +6288,9 @@ def _buyer_messages_sections(user, view):
         vendor_threads, saved_vendor = split_saved(vendor_active)
         team_threads, saved_team = split_saved(team_active)
         direct_threads, saved_direct = split_saved(direct_active)
-    return {
-        "internal_threads": _internal_threads_for(user, team_threads, direct_threads),
-        "external_threads": _external_threads_for(user, vendor_threads, direct_threads),
-        "favorites": _sort_alpha_unread_pinned(
-            _internal_threads_for(user, saved_team, saved_direct) + _external_threads_for(user, saved_vendor, saved_direct)
-        ),
-    }
+    return _message_sections(
+        user, (vendor_threads, team_threads, direct_threads), (saved_vendor, saved_team, saved_direct)
+    )
 
 
 @app.route("/app/buyer/messages")
@@ -6084,6 +6371,15 @@ def company_teammates(user):
 app.jinja_env.globals["company_teammates"] = company_teammates
 
 
+def internal_coworkers(user):
+    """Who can be on a new Internal thread: same company email domain."""
+    rows = dbm.query("SELECT id, name, email, role FROM users WHERE id != ? ORDER BY name", (user["id"],))
+    return [r for r in rows if _is_coworker(r, user)]
+
+
+app.jinja_env.globals["internal_coworkers"] = internal_coworkers
+
+
 def _create_team_thread(user, thread_route):
     # Optional now -- an unnamed thread just shows who's on it (see
     # _shape_team_row's "subject or display_names" fallback) instead of
@@ -6093,7 +6389,7 @@ def _create_team_thread(user, thread_route):
     teammate_ids = {int(v) for v in request.form.getlist("participant_ids") if v.isdigit()}
     # Only actual teammates (same company+role) can be added -- never an
     # arbitrary user id someone tampered into the form.
-    valid_ids = {t["id"] for t in company_teammates(user)}
+    valid_ids = {t["id"] for t in internal_coworkers(user)}
     teammate_ids &= valid_ids
     thread_id = dbm.execute(
         "INSERT INTO threads (type, buyer_user_id, subject, created_by) VALUES "
@@ -6192,6 +6488,7 @@ def buyer_thread(thread_id):
         "WHERE m.thread_id=? ORDER BY m.created_at DESC, m.id DESC",
         (thread_id,),
     )
+    new_after = last_read_message_id(g.user["id"], thread_id)
     mark_thread_read(g.user["id"], thread_id)
     info = thread_display_info(thread, g.user)
     # Dedicated support-ticket threads carry exactly one support_requests
@@ -6205,6 +6502,7 @@ def buyer_thread(thread_id):
         "buyer/thread.html", thread=thread, messages=messages, info=info,
         header=_thread_header_view(thread, info, g.user),
         support_requests=support_requests, category_labels=SUPPORT_CATEGORY_LABELS,
+        new_after=new_after,
         is_deleted=thread_is_deleted(g.user["id"], thread_id),
         is_saved=thread_flag_value(g.user["id"], thread_id, "is_saved"),
         is_flagged=thread_flag_value(g.user["id"], thread_id, "is_flagged"),
@@ -9504,13 +9802,9 @@ def _seller_messages_sections(user, view):
         vendor_threads, saved_vendor = split_saved(vendor_active)
         team_threads, saved_team = split_saved(team_active)
         direct_threads, saved_direct = split_saved(direct_active)
-    return {
-        "internal_threads": _internal_threads_for(user, team_threads, direct_threads),
-        "external_threads": _external_threads_for(user, vendor_threads, direct_threads),
-        "favorites": _sort_alpha_unread_pinned(
-            _internal_threads_for(user, saved_team, saved_direct) + _external_threads_for(user, saved_vendor, saved_direct)
-        ),
-    }
+    return _message_sections(
+        user, (vendor_threads, team_threads, direct_threads), (saved_vendor, saved_team, saved_direct)
+    )
 
 
 @app.route("/app/seller/messages")
@@ -9551,6 +9845,7 @@ def seller_thread(thread_id):
         "JOIN users u ON u.id = m.sender_user_id WHERE thread_id=? ORDER BY m.created_at DESC, m.id DESC",
         (thread_id,),
     )
+    new_after = last_read_message_id(g.user["id"], thread_id)
     mark_thread_read(g.user["id"], thread_id)
     # Dedicated support-ticket threads carry exactly one support_requests
     # row (see create_support_ticket_thread); older, pre-fix threads may
@@ -9563,6 +9858,7 @@ def seller_thread(thread_id):
         "seller/thread.html", thread=thread, messages=messages, info=info,
         header=_thread_header_view(thread, info, g.user),
         support_requests=support_requests, category_labels=SUPPORT_CATEGORY_LABELS,
+        new_after=new_after,
         is_deleted=thread_is_deleted(g.user["id"], thread_id),
         is_saved=thread_flag_value(g.user["id"], thread_id, "is_saved"),
         is_flagged=thread_flag_value(g.user["id"], thread_id, "is_flagged"),

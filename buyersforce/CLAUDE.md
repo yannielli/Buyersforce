@@ -1342,3 +1342,16 @@ Known rough edges worth remembering, not yet fixed:
     the Internal header's own separate lock glyph from its "only
     people on the thread can see it" hint text, since the header icon
     now covers that.
+
+- **Messages organizer pass (2026-12-28).** Unread rows (and new bubbles in
+  a just-opened thread) are heavy black/white. **Internal vs External is
+  computed from email domains** of everyone on the thread (`_is_coworker`,
+  `thread_is_internal`): one outside person means External, personal
+  domains (gmail etc.) never count as a company, admin accounts are all
+  coworkers, vendor threads are always External, and only coworkers can be
+  added to an Internal thread. Nobody can set it by hand. Added: right-click
+  / "⋯" row menu, personal categories and to-dos (`thread_categories`,
+  `thread_todos`), a Category filter tab, a search box, and meetings
+  scheduled from a conversation (`thread_meetings`,
+  `thread_meeting_attendees`, shown on every role's Calendar, no emails).
+  Not built: flag colors, to-do reminders.

@@ -112,8 +112,58 @@ def run_migrations():
             _add_users_company_logo_column_2026_12_27(cur)
             _load_sample_messages_2026_12_27(cur)
             _load_sample_admin_messages_2026_12_27(cur)
+            _add_message_organizer_tables_2026_12_28(cur)
     finally:
         con.close()
+
+
+def _add_message_organizer_tables_2026_12_28(cur):
+    # Personal categories and to-dos on conversations, and meetings set up
+    # from a conversation.
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS thread_categories (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    PRIMARY KEY (user_id, thread_id, name)
+)
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS thread_todos (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    due_at TEXT,
+    PRIMARY KEY (user_id, thread_id)
+)
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS thread_meetings (
+    id SERIAL PRIMARY KEY,
+    thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    organizer_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    starts_at TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled','cancelled')),
+    created_at TEXT NOT NULL DEFAULT (to_char(now(), 'YYYY-MM-DD HH24:MI:SS'))
+)
+        """
+    )
+    cur.execute(
+        """
+        CREATE TABLE IF NOT EXISTS thread_meeting_attendees (
+    meeting_id INTEGER NOT NULL REFERENCES thread_meetings(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    response TEXT NOT NULL DEFAULT 'invited' CHECK (response IN ('invited','accepted','declined')),
+    PRIMARY KEY (meeting_id, user_id)
+)
+        """
+    )
 
 
 def _add_contacts_table(cur):

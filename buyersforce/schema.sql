@@ -1,5 +1,9 @@
 -- BuyersForce schema (PostgreSQL)
 
+DROP TABLE IF EXISTS thread_meeting_attendees CASCADE;
+DROP TABLE IF EXISTS thread_meetings CASCADE;
+DROP TABLE IF EXISTS thread_todos CASCADE;
+DROP TABLE IF EXISTS thread_categories CASCADE;
 DROP TABLE IF EXISTS users CASCADE;
 DROP TABLE IF EXISTS vendors CASCADE;
 DROP TABLE IF EXISTS listings CASCADE;
@@ -646,6 +650,38 @@ CREATE TABLE meetings (
     note TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested','confirmed','declined')),
     created_at TEXT NOT NULL DEFAULT (to_char(now(), 'YYYY-MM-DD HH24:MI:SS'))
+);
+
+CREATE TABLE thread_categories (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    PRIMARY KEY (user_id, thread_id, name)
+);
+
+CREATE TABLE thread_todos (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    due_at TEXT,
+    PRIMARY KEY (user_id, thread_id)
+);
+
+CREATE TABLE thread_meetings (
+    id SERIAL PRIMARY KEY,
+    thread_id INTEGER NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    organizer_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    starts_at TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled','cancelled')),
+    created_at TEXT NOT NULL DEFAULT (to_char(now(), 'YYYY-MM-DD HH24:MI:SS'))
+);
+
+CREATE TABLE thread_meeting_attendees (
+    meeting_id INTEGER NOT NULL REFERENCES thread_meetings(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    response TEXT NOT NULL DEFAULT 'invited' CHECK (response IN ('invited','accepted','declined')),
+    PRIMARY KEY (meeting_id, user_id)
 );
 
 CREATE TABLE eval_templates (

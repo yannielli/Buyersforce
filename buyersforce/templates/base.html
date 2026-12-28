@@ -53,7 +53,7 @@
             <a href="{{ url_for('buyer_discover') }}" class="{{ 'active' if request.endpoint in ['buyer_discover','buyer_vendor','buyer_compare'] }}">Discover</a>
             <a href="{{ url_for('buyer_evaluations') }}" class="{{ 'active' if request.endpoint and (request.endpoint.startswith('buyer_evaluation') or request.endpoint in ('buyer_start_project', 'buyer_project_detail')) }}">Evaluate</a>
             <a id="nav-messages-link" href="{{ url_for('buyer_messages') }}" class="{{ 'active' if request.endpoint in ['buyer_messages','buyer_thread','messages_new'] }}">Messages{% if g.unread_count %}<span class="nav-badge">{{ g.unread_count }}</span>{% endif %}</a>
-            <a href="{{ url_for('buyer_schedule') }}" class="{{ 'active' if request.endpoint == 'buyer_schedule' }}">Calendar</a>
+            <a href="{{ url_for('buyer_schedule') }}" class="{{ 'active' if request.endpoint == 'buyer_schedule' }}">Calendar{% if g.calendar_count %}<span class="nav-badge">{{ g.calendar_count }}</span>{% endif %}</a>
           {% elif g.user.role == 'seller' %}
             <a href="{{ url_for('seller_dashboard') }}" class="{{ 'active' if request.endpoint == 'seller_dashboard' }}">Dashboard</a>
             <a href="{{ url_for('seller_all_vendors') }}" class="{{ 'active' if request.endpoint in ['seller_all_vendors','seller_view_vendor'] }}">All Vendors</a>
@@ -61,10 +61,11 @@
             <a href="{{ url_for('seller_partners') }}" class="{{ 'active' if request.endpoint == 'seller_partners' }}">Partners</a>
             <a href="{{ url_for('seller_leads') }}" class="{{ 'active' if request.endpoint == 'seller_leads' }}">Leads</a>
             <a id="nav-messages-link" href="{{ url_for('seller_messages') }}" class="{{ 'active' if request.endpoint in ['seller_messages','seller_thread','messages_new'] }}">Messages{% if g.unread_count %}<span class="nav-badge">{{ g.unread_count }}</span>{% endif %}</a>
-            <a href="{{ url_for('seller_schedule') }}" class="{{ 'active' if request.endpoint == 'seller_schedule' }}">Calendar</a>
+            <a href="{{ url_for('seller_schedule') }}" class="{{ 'active' if request.endpoint == 'seller_schedule' }}">Calendar{% if g.calendar_count %}<span class="nav-badge">{{ g.calendar_count }}</span>{% endif %}</a>
           {% elif g.user.role == 'admin' %}
             <a href="{{ url_for('admin_dashboard') }}" class="{{ 'active' if request.endpoint == 'admin_dashboard' }}">Dashboard</a>
             <a id="nav-messages-link" href="{{ url_for('admin_messages') }}" class="{{ 'active' if request.endpoint == 'admin_messages' or (request.endpoint == 'admin_thread' and not g.get('admin_thread_is_ticket')) }}">Messages{% if g.unread_count %}<span class="nav-badge">{{ g.unread_count }}</span>{% endif %}</a>
+            <a href="{{ url_for('admin_schedule') }}" class="{{ 'active' if request.endpoint == 'admin_schedule' }}">Calendar{% if g.calendar_count %}<span class="nav-badge">{{ g.calendar_count }}</span>{% endif %}</a>
             <a href="{{ url_for('admin_access_control') }}" class="{{ 'active' if request.endpoint == 'admin_access_control' }}">Access control</a>
             <a href="{{ url_for('admin_vendors_page') }}" class="{{ 'active' if request.endpoint in ['admin_vendors_page','admin_vendor_new','admin_vendor_edit'] }}">Vendors</a>
             <a href="{{ url_for('admin_buyers_page') }}" class="{{ 'active' if request.endpoint == 'admin_buyers_page' }}">Buyers</a>

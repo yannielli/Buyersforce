@@ -1,0 +1,185 @@
+// Messages page: right-click menu, dialogs, search box and category filter.
+(() => {
+  const menu = document.getElementById("mp-menu");
+  const scroll = document.querySelector(".mp-scroll");
+  if (!menu || !scroll) return;
+  const listUrl = scroll.dataset.listUrl;
+  const archivedView = scroll.dataset.view === "archived";
+  const quick = document.getElementById("mp-quick-form");
+  const rows = [...scroll.querySelectorAll("[data-row]")];
+  let target = null;
+
+  const isOpen = (el) => {
+    const detail = document.querySelector(".mp-detail[data-thread-id]");
+    return detail && detail.dataset.threadId === el.dataset.threadId;
+  };
+
+  const send = (action, next, name) => {
+    quick.action = `/app/messages/${target.dataset.threadId}/${action}`;
+    quick.elements.next.value = next || window.location.pathname + window.location.search;
+    quick.elements.name.value = name || "";
+    quick.submit();
+  };
+
+  const openDialog = (kind) => {
+    const dialog = document.getElementById(`mp-dialog-${kind}`);
+    const form = dialog.querySelector("form");
+    form.reset();
+    form.action = `/app/messages/${target.dataset.threadId}/${kind === "categorize" ? "categories" : kind}`;
+    form.elements.next.value = window.location.pathname + window.location.search;
+    const title = dialog.querySelector("[data-dialog-title]");
+    if (title) title.textContent = target.dataset.title;
+    if (kind === "categorize") {
+      const chosen = JSON.parse(target.dataset.categories);
+      form.querySelectorAll("input[name=categories]").forEach((box) => { box.checked = chosen.includes(box.value); });
+    }
+    if (kind === "todo") {
+      form.elements.due_at.value = target.dataset.todoDue;
+      form.querySelector("[data-todo-done]").hidden = target.dataset.todo !== "1";
+    }
+    if (kind === "meeting") {
+      const people = JSON.parse(target.dataset.people);
+      if (!people.length) { window.alert("There's nobody else on this conversation to invite yet."); return; }
+      form.elements.title.value = `Meeting: ${target.dataset.title}`;
+      const list = form.querySelector("[data-people-list]");
+      list.textContent = "";
+      people.forEach((p) => {
+        const label = document.createElement("label");
+        label.className = "mp-people-opt";
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.name = "attendee_ids";
+        box.value = p.id;
+        box.checked = true;
+        label.append(box, ` ${p.name}${p.company ? ` (${p.company})` : ""}`);
+        list.appendChild(label);
+      });
+    }
+    dialog.showModal();
+  };
+
+  document.querySelectorAll(".mp-dialog [data-close]").forEach((b) => {
+    b.addEventListener("click", () => b.closest("dialog").close());
+  });
+
+  const showMenu = (row, x, y) => {
+    target = row;
+    const label = (action, text) => { menu.querySelector(`[data-action=${action}]`).textContent = text; };
+    label("unread", row.dataset.unread === "1" ? "Mark as read" : "Mark as unread");
+    label("flag", row.dataset.flagged === "1" ? "Remove flag" : "Flag");
+    label("save", row.dataset.saved === "1" ? "Remove from Favorites" : "Add to Favorites (star)");
+    label("todo", row.dataset.todo === "1" ? "Edit to-do\u2026" : "Add to To-Dos\u2026");
+    label("archive", archivedView ? "Restore from Archive" : "Archive");
+    menu.querySelector("[data-action=meeting]").hidden = JSON.parse(row.dataset.people).length === 0;
+    menu.hidden = false;
+    menu.style.left = `${Math.min(x, window.innerWidth - menu.offsetWidth - 8)}px`;
+    menu.style.top = `${Math.min(y, window.innerHeight - menu.offsetHeight - 8)}px`;
+  };
+
+  rows.forEach((row) => {
+    row.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      showMenu(row, e.clientX, e.clientY);
+    });
+  });
+
+  document.addEventListener("click", (e) => {
+    const more = e.target.closest("[data-open-menu]");
+    if (more) {
+      const box = more.getBoundingClientRect();
+      showMenu(more.closest("[data-row]"), box.left, box.bottom + 2);
+      return;
+    }
+    const opener = e.target.closest("[data-open-dialog]");
+    if (opener) {
+      target = opener.closest("[data-thread-id]");
+      openDialog(opener.dataset.openDialog);
+    }
+    if (!menu.contains(e.target)) menu.hidden = true;
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") menu.hidden = true; });
+
+  menu.addEventListener("click", (e) => {
+    const action = e.target.dataset.action;
+    if (!action) return;
+    menu.hidden = true;
+    if (action === "unread") send("toggle-unread", isOpen(target) ? listUrl : null);
+    if (action === "flag") send("toggle-flag");
+    if (action === "save") send("toggle-save");
+    if (action === "archive") send(archivedView ? "restore" : "delete", isOpen(target) ? listUrl : null);
+    if (action === "rename") {
+      const name = window.prompt("Name for this conversation (leave blank to clear):", target.dataset.rename);
+      if (name !== null) send("rename", null, name);
+    }
+    if (["categorize", "todo", "meeting"].includes(action)) openDialog(action);
+  });
+
+  // Search box and category filter work together.
+  const search = document.getElementById("mp-search");
+  const catTab = document.querySelector(".mp-cat-tab");
+  const catButton = document.getElementById("mp-cat-button");
+  const catList = document.getElementById("mp-cat-list");
+  const noMatch = document.getElementById("mp-no-match");
+  const allTab = document.querySelector(".mp-archive-toggle .folder-tabs a");
+  let category = sessionStorage.getItem("mpCategory") || "";
+  let bodyHits = new Set();
+
+  const apply = () => {
+    const q = search.value.trim().toLowerCase();
+    let shown = 0;
+    rows.forEach((row) => {
+      const inCategory = !category
+        || (category === "To-Dos" ? row.dataset.todo === "1" : JSON.parse(row.dataset.categories).includes(category));
+      const matches = !q || row.dataset.search.includes(q) || bodyHits.has(Number(row.dataset.threadId));
+      row.hidden = !(inCategory && matches);
+      if (!row.hidden) shown += 1;
+    });
+    const filtering = Boolean(q || category);
+    scroll.querySelectorAll(".mp-section-head").forEach((head) => {
+      let next = head.nextElementSibling;
+      let any = false;
+      while (next && !next.classList.contains("mp-section-head")) {
+        if (next.matches("[data-row]") && !next.hidden) any = true;
+        next = next.nextElementSibling;
+      }
+      head.hidden = filtering && !any;
+    });
+    scroll.querySelectorAll(".mp-empty:not(#mp-no-match)").forEach((p) => { p.hidden = filtering; });
+    noMatch.hidden = !(filtering && shown === 0);
+    catTab.classList.toggle("active", Boolean(category));
+    allTab.classList.toggle("active", !category && !archivedView);
+    catButton.querySelector("span").textContent = category || "Category";
+  };
+
+  catButton.addEventListener("click", (e) => { e.stopPropagation(); catList.hidden = !catList.hidden; });
+  catList.addEventListener("click", (e) => {
+    if (!e.target.dataset.category) return;
+    category = e.target.dataset.category;
+    sessionStorage.setItem("mpCategory", category);
+    catList.hidden = true;
+    apply();
+  });
+  document.addEventListener("click", (e) => { if (!catList.contains(e.target)) catList.hidden = true; });
+  allTab.addEventListener("click", () => sessionStorage.removeItem("mpCategory"));
+
+  let timer = null;
+  search.addEventListener("input", () => {
+    bodyHits = new Set();
+    apply();
+    clearTimeout(timer);
+    const q = search.value.trim();
+    if (q.length < 2) return;
+    timer = setTimeout(() => {
+      fetch(`/app/messages/search?q=${encodeURIComponent(q)}`, { headers: { Accept: "application/json" } })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data || search.value.trim() !== q) return;
+          bodyHits = new Set(data.thread_ids);
+          apply();
+        })
+        .catch(() => {});
+    }, 250);
+  });
+
+  apply();
+})();

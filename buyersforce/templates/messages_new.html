@@ -95,7 +95,7 @@
         that email address. (Texting a phone number isn't supported yet.)</p>
     </form>
 
-    {% if new_team_route and company_teammates(g.user) %}
+    {% if new_team_route and internal_coworkers(g.user) %}
     <div class="divider-label"><span>or</span></div>
     <p class="hint" style="margin-bottom:6px;">Starting a group instead? Pick everyone who should be on it and
       give it a name if you'd like.</p>

@@ -50,7 +50,7 @@
 {% macro mini_logo(user_id) %}{% set logo = company_logo_url(user_id) %}{% if logo %}<img class="mp-mini-logo" src="{{ logo }}" alt="" onerror="this.remove();">{% endif %}{% endmacro %}
 
 {% macro row(t, thread_route, open_thread_id, list_url, show_kind=false) %}
-<div class="mp-row{{ ' unread' if t.is_unread }}{{ ' active' if open_thread_id and t.id == open_thread_id }}">
+<div class="mp-row{{ ' unread' if t.is_unread }}{{ ' active' if open_thread_id and t.id == open_thread_id }}" data-row {{ thread_data(t.id, t.ext_title, t, t.is_unread, t.is_flagged, t.is_saved, (t.subject if t.ext_kind == 'teammate' else t.custom_name)) }} data-search="{{ t.search_text }}">
   <a class="mp-row-link" href="{{ url_for(thread_route, thread_id=t.id) }}">
     <span class="vendor-logo mp-avatar" style="background:{{ t.ext_accent }};">
       {% if t.ext_logo_url %}<img src="{{ t.ext_logo_url }}" alt="" onerror="this.remove();">{% endif %}
@@ -58,24 +58,37 @@
     </span>
     <span class="mp-main">
       <span class="mp-title">{{ t.ext_title }}{% if t.ext_custom_name %} <span class="mp-nickname">&ldquo;{{ t.ext_custom_name }}&rdquo;</span>{% endif %}</span>
+      {% if t.categories or t.has_todo %}
+      <span class="mp-tags">
+        {% if t.has_todo %}<span class="mp-tag mp-tag-todo">To-do{% if t.todo_due %} &middot; {{ t.todo_due|fmt_time }}{% endif %}</span>{% endif %}
+        {% for c in t.categories %}<span class="mp-tag">{{ c }}</span>{% endfor %}
+      </span>
+      {% endif %}
     </span>
     {# Favorites mixes Internal and External threads into one list, so
        (only there -- the Internal/External sections' own headers
        already say which is which) each row gets a small kind tag.
        2026-11-17, Kj: "how do I know which is which in Favorites?" #}
     {% if show_kind %}
-    <span class="mp-kind-tag" title="{{ 'Internal thread -- only people on it can see it' if t.ext_kind == 'teammate' or t.ext_internal else 'External thread' }}">{% if t.ext_kind == 'teammate' or t.ext_internal %}&#128274;{% else %}&#127760;{% endif %}</span>
+    <span class="mp-kind-tag" title="{{ 'Internal -- everyone on it is from your company' if t.ext_internal else 'External -- includes people outside your company' }}">{% if t.ext_internal %}&#128274;{% else %}&#127760;{% endif %}</span>
     {% endif %}
   </a>
   <span class="mp-meta">
     {% if t.is_unread %}<span class="mp-unread-dot" title="Unread"></span>{% endif %}
+    {% if t.is_flagged %}<span class="mp-flag" title="Flagged">&#128681;</span>{% endif %}
+    {% if t.people %}<button class="mp-star-btn" type="button" data-open-dialog="meeting" title="Schedule a meeting">&#128197;</button>{% endif %}
     <form method="post" action="{{ url_for('toggle_thread_save', thread_id=t.id) }}">
       <input type="hidden" name="next" value="{{ list_url or request.path }}">
       <button class="mp-star-btn{{ ' mp-star-on' if t.is_saved }}" type="submit" title="{{ 'Remove from Favorites' if t.is_saved else 'Add to Favorites' }}">{% if t.is_saved %}&#9733;{% else %}&#9734;{% endif %}</button>
     </form>
+    <button class="mp-star-btn" type="button" data-open-menu title="More actions">&#8943;</button>
   </span>
 </div>
 {% endmacro %}
+
+{% macro thread_data(id, title, d, is_unread, is_flagged, is_saved, rename_value) -%}
+data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categories|tojson }}' data-people='{{ d.people|tojson }}' data-unread="{{ 1 if is_unread else 0 }}" data-flagged="{{ 1 if is_flagged else 0 }}" data-saved="{{ 1 if is_saved else 0 }}" data-todo="{{ 1 if d.has_todo else 0 }}" data-todo-due="{{ d.todo_input }}" data-rename="{{ rename_value or '' }}"
+{%- endmacro %}
 
 {% macro new_internal_thread_form(new_team_route) %}
 <details class="mp-popover-wrap">
@@ -83,7 +96,7 @@
   <div class="mp-popover mp-popover-wide">
     <form method="post" action="{{ url_for(new_team_route) }}" enctype="multipart/form-data">
       <div class="field"><label>Name this thread <span class="hint">(optional)</span></label><input type="text" name="subject" maxlength="80" placeholder="e.g. Runtime security shortlist"></div>
-      {% set mates = company_teammates(g.user) %}
+      {% set mates = internal_coworkers(g.user) %}
       {% if mates %}
       <div class="field">
         <label>Add people <span class="hint">(optional -- just you otherwise)</span></label>
@@ -92,13 +105,65 @@
         </div>
       </div>
       {% else %}
-      <p class="hint">Nobody else at {{ g.user.company }} on BuyersForce yet -- this'll just be your own notes thread for now.</p>
+      <p class="hint">Nobody else with your company email is on BuyersForce yet -- this'll just be your own notes thread for now.</p>
       {% endif %}
       <div class="field"><label>Message</label><textarea name="body" placeholder="Kick off the discussion&hellip;"></textarea></div>
       <button class="btn btn-primary btn-sm" type="submit" style="width:100%;">Post</button>
     </form>
   </div>
 </details>
+{% endmacro %}
+
+{% macro menu_and_dialogs() %}
+<div class="mp-menu" id="mp-menu" hidden role="menu">
+  <button type="button" data-action="unread">Mark as unread</button>
+  <button type="button" data-action="flag">Flag</button>
+  <button type="button" data-action="save">Add to Favorites</button>
+  <button type="button" data-action="categorize">Categorize&hellip;</button>
+  <button type="button" data-action="todo">Add to To-Dos&hellip;</button>
+  <button type="button" data-action="meeting">Schedule a meeting&hellip;</button>
+  <button type="button" data-action="rename">Rename&hellip;</button>
+  <button type="button" data-action="archive">Archive</button>
+</div>
+<form method="post" id="mp-quick-form" hidden><input type="hidden" name="next"><input type="hidden" name="name"></form>
+
+<dialog class="mp-dialog" id="mp-dialog-categorize">
+  <form method="post">
+    <input type="hidden" name="next">
+    <h3>Categorize <span data-dialog-title></span></h3>
+    <div class="mp-people-list">
+      {% for c in category_options(g.user) %}<label class="mp-people-opt"><input type="checkbox" name="categories" value="{{ c }}"> {{ c }}</label>{% endfor %}
+    </div>
+    <div class="field"><label>Or create a new category</label><input type="text" name="new_category" maxlength="40" placeholder="Name it"></div>
+    <div class="mp-dialog-actions"><button type="button" class="btn btn-ghost btn-sm" data-close>Cancel</button><button class="btn btn-primary btn-sm" type="submit">Save</button></div>
+  </form>
+</dialog>
+
+<dialog class="mp-dialog" id="mp-dialog-todo">
+  <form method="post">
+    <input type="hidden" name="next">
+    <h3>To-do: <span data-dialog-title></span></h3>
+    <div class="field"><label>When <span class="hint">(optional)</span></label><input type="datetime-local" name="due_at"></div>
+    <div class="mp-dialog-actions">
+      <button class="btn btn-ghost btn-sm" type="submit" name="done" value="1" data-todo-done>Done &mdash; remove</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-close>Cancel</button>
+      <button class="btn btn-primary btn-sm" type="submit">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="mp-dialog" id="mp-dialog-meeting">
+  <form method="post">
+    <input type="hidden" name="next">
+    <h3>Schedule a meeting</h3>
+    <div class="field"><label>Title</label><input type="text" name="title" maxlength="120"></div>
+    <div class="field"><label>Date and time</label><input type="datetime-local" name="starts_at" required></div>
+    <div class="field"><label>Who's invited <span class="hint">(untick to leave someone out)</span></label><div class="mp-people-list" data-people-list></div></div>
+    <div class="field"><label>Note <span class="hint">(optional)</span></label><input type="text" name="note" maxlength="500"></div>
+    <div class="mp-dialog-actions"><button type="button" class="btn btn-ghost btn-sm" data-close>Cancel</button><button class="btn btn-primary btn-sm" type="submit">Add to Calendar</button></div>
+  </form>
+</dialog>
+<script src="{{ url_for('static', filename='js/messages.js') }}" defer></script>
 {% endmacro %}
 
 {% macro sidebar(internal_threads, external_threads, favorites, thread_route, view, open_thread_id=none, list_url=none) %}
@@ -112,8 +177,10 @@
      exact same things in the exact same order above .mp-scroll, or
      the sidebar's content starts at a different height on each and
      visibly jumps when you click a conversation. #}
-  <div class="mp-archive-toggle">{% include "_archive_toggle.html" %}</div>
-  <div class="mp-scroll">
+  <div class="mp-search"><input type="search" id="mp-search" placeholder="Search people, vendors, keywords&hellip;" autocomplete="off" aria-label="Search messages"></div>
+  <div class="mp-archive-toggle">{% set show_category_tab = true %}{% include "_archive_toggle.html" %}</div>
+  <div class="mp-scroll" data-view="{{ view }}" data-list-url="{{ list_url or request.path }}">
+    <p class="mp-empty" id="mp-no-match" hidden>Nothing matches.</p>
     <div class="mp-section-head"><span>&#11088; Favorites</span></div>
     {% for t in favorites %}{{ row(t, thread_route, open_thread_id, list_url, show_kind=true) }}{% endfor %}
 
@@ -124,6 +191,7 @@
     {% for t in external_threads %}{{ row(t, thread_route, open_thread_id, list_url) }}{% else %}<p class="mp-empty">Nothing here yet.</p>{% endfor %}
   </div>
 </div>
+{{ menu_and_dialogs() }}
 {% endmacro %}
 
 {% macro detail_placeholder() %}
@@ -173,8 +241,8 @@
 </details>
 {% endmacro %}
 
-{% macro thread_detail(thread, info, header, messages, support_requests, category_labels, is_deleted, is_saved, is_flagged, messages_route, role) %}
-<div class="mp-detail">
+{% macro thread_detail(thread, info, header, messages, support_requests, category_labels, is_deleted, is_saved, is_flagged, messages_route, role, new_after=none) %}
+<div class="mp-detail" {{ thread_data(thread.id, header.title, header.menu, false, is_flagged, is_saved, header.rename_value) }}>
   <div class="mp-detail-head">
     <span class="vendor-logo mp-avatar mp-avatar-lg" style="background:{{ header.accent }};">
       {% if header.logo_url %}<img src="{{ header.logo_url }}" alt="" onerror="this.remove();">{% endif %}
@@ -199,6 +267,9 @@
       {% endif %}
     </div>
     <div class="mp-head-actions">
+      {% if header.menu.people %}<button class="icon-btn" type="button" data-open-dialog="meeting" title="Schedule a meeting">&#128197;</button>{% endif %}
+      <button class="icon-btn" type="button" data-open-dialog="categorize" title="Categorize">&#127991;&#65039;</button>
+      <button class="icon-btn{{ ' save-active' if header.menu.has_todo }}" type="button" data-open-dialog="todo" title="To-do">&#9745;&#65039;</button>
       {% if header.can_add_people %}{{ add_people_popover(thread, header) }}{% endif %}
       {% if header.can_rename %}{{ rename_popover(thread, header) }}{% endif %}
       {# Redirects to the list, not back to this same thread page --
@@ -238,6 +309,12 @@
     </div>
   </div>
 
+  {% if header.internal %}
+  <div class="mp-audience mp-audience-internal">&#128274; Internal &mdash; everyone here is from your company.</div>
+  {% else %}
+  <div class="mp-audience mp-audience-external">&#127760; External &mdash; {% if header.outsiders %}includes people outside your company: {{ header.outsiders|join(', ') }}{% else %}this goes outside your company{% endif %}.</div>
+  {% endif %}
+
   {% if is_deleted %}<p class="hint mp-archived-note">This conversation is archived. It'll be gone for good in 30 days unless you restore it.</p>{% endif %}
 
   {% if support_requests %}
@@ -271,7 +348,7 @@
 
   <div class="msg-list" data-thread-id="{{ thread.id }}" data-latest-id="{{ messages|max(attribute='id')|attr('id') if messages else 0 }}">
     {% for m in messages %}
-    <div class="msg-bubble {{ 'mine' if m.sender_user_id == g.user.id }}">
+    <div class="msg-bubble {{ 'mine' if m.sender_user_id == g.user.id }}{{ ' is-new' if new_after is not none and m.id > new_after and m.sender_user_id != g.user.id }}">
       <div class="msg-meta">{{ mini_logo(m.sender_user_id) }}{{ m.sender_name }} &middot; {{ m.created_at|fmt_time }}</div>
       {% if m.body %}<div class="msg-body">{{ m.body }}</div>{% endif %}
       {% if m.share_id %}

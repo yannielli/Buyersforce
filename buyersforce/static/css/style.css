@@ -824,9 +824,15 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand); out
 }
 .mp-row .mp-avatar { width: 32px; height: 32px; font-size: 11.5px; border-radius: 9px; flex-shrink: 0; }
 .mp-main { flex: 1 1 auto; min-width: 0; overflow: hidden; }
-.mp-title { font-size: 13.5px; font-weight: 700; color: var(--ink-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.mp-title { font-size: 13.5px; font-weight: 500; color: var(--ink-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .mp-kind-tag { flex: 0 0 auto; font-size: 11.5px; opacity: 0.75; margin-left: 2px; }
-.mp-row.unread .mp-title { font-weight: 800; }
+/* Unread: heaviest weight in pure black (light) or pure white (dark),
+   against read rows that are regular weight and softer. */
+.mp-row.unread { background: var(--brand-tint); box-shadow: inset 3px 0 0 var(--brand); }
+.mp-row.unread .mp-title, .mp-row.unread .mp-nickname { font-weight: 900; color: #000; }
+html[data-theme="dark"] .mp-row.unread .mp-title, html[data-theme="dark"] .mp-row.unread .mp-nickname { color: #fff; }
+.msg-bubble.is-new .msg-body, .msg-bubble.is-new .msg-meta { font-weight: 800; color: #000; }
+html[data-theme="dark"] .msg-bubble.is-new .msg-body, html[data-theme="dark"] .msg-bubble.is-new .msg-meta { color: #fff; }
 .mp-subtitle { font-weight: 500; color: var(--ink-muted); }
 .mp-meta { flex: 0 0 auto; display: flex; align-items: center; gap: 2px; padding-right: 6px; }
 .mp-unread-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brand); flex: 0 0 auto; }
@@ -1379,3 +1385,57 @@ html[data-theme="dark"] .mp-popover { box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
    class. */
 .legal-doc a, .legal-link { color: #1a56db; text-decoration: underline; }
 .legal-doc a:hover, .legal-link:hover { color: #1543ab; }
+
+/* Messages: search, category filter, right-click menu, dialogs (2026-12-28) */
+.mp-row[hidden], .mp-section-head[hidden] { display: none; }
+.mp-search { flex: 0 0 auto; padding: 0 14px 6px; }
+.mp-search input {
+  width: 100%; padding: 7px 10px; font-size: 13px; font-family: inherit; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface-raised); color: var(--ink-primary);
+}
+.mp-archive-toggle .folder-tabs a, .mp-cat-tab > button { white-space: nowrap; }
+.mp-archive-toggle .folder-tabs a { margin-right: 16px; }
+.mp-cat-tab { position: relative; margin-right: 16px; }
+.mp-cat-tab > button {
+  background: none; border: none; cursor: pointer; font-family: inherit; padding: 9px 0;
+  font-size: 14px; font-weight: 600; color: var(--ink-muted); max-width: 110px; overflow: hidden; text-overflow: ellipsis;
+}
+.mp-cat-tab.active > button { color: var(--brand); }
+.mp-cat-list, .mp-menu {
+  background: var(--surface-raised); border: 1px solid var(--gridline); border-radius: var(--radius-md);
+  box-shadow: 0 8px 24px rgba(11,11,11,0.18); padding: 4px; z-index: 40;
+}
+.mp-cat-list { position: absolute; top: 34px; left: 0; min-width: 160px; max-height: 260px; overflow-y: auto; }
+.mp-menu { position: fixed; min-width: 190px; }
+.mp-cat-list[hidden], .mp-menu[hidden] { display: none; }
+.mp-cat-list button, .mp-menu button {
+  display: block; width: 100%; text-align: left; background: none; border: none; cursor: pointer;
+  font-family: inherit; font-size: 13px; color: var(--ink-primary); padding: 7px 10px; border-radius: 6px;
+}
+.mp-cat-list button:hover, .mp-menu button:hover { background: var(--brand-tint); }
+.mp-tags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 2px; }
+.mp-tag {
+  font-size: 10.5px; font-weight: 600; padding: 0 6px; border-radius: 999px;
+  border: 1px solid var(--gridline); color: var(--ink-muted); background: var(--page);
+}
+.mp-tag-todo { color: var(--ink-primary); border-color: var(--brand); }
+.mp-flag { font-size: 11.5px; }
+.mp-audience { flex: 0 0 auto; padding: 6px 20px; font-size: 12px; font-weight: 700; border-bottom: 1px solid var(--gridline); }
+.mp-audience-internal { color: var(--ink-muted); }
+.mp-audience-external { background: var(--warning-tint); color: var(--ink-primary); }
+.mp-dialog {
+  width: min(380px, 92vw); border: 1px solid var(--gridline); border-radius: var(--radius-md);
+  background: var(--surface-raised); color: var(--ink-primary); padding: 18px;
+}
+.mp-dialog::backdrop { background: rgba(0,0,0,0.45); }
+.mp-dialog h3 { margin: 0 0 12px; font-size: 16px; }
+.mp-dialog .field { margin-top: 10px; }
+.mp-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.mp-cat-tab { align-self: stretch; display: flex; align-items: center; }
+/* Keep rows uncluttered: meeting and more-actions buttons appear on hover
+   (always visible on touch screens, which have no right-click). */
+@media (hover: hover) {
+  .mp-row [data-open-dialog], .mp-row [data-open-menu] { display: none; }
+  .mp-row:hover [data-open-dialog], .mp-row:hover [data-open-menu],
+  .mp-row:focus-within [data-open-dialog], .mp-row:focus-within [data-open-menu] { display: inline-block; }
+}
