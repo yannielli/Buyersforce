@@ -1362,5 +1362,6 @@ Known rough edges worth remembering, not yet fixed:
   A renamed conversation is listed and sorted under its name, people on the
   line below. The open thread reads oldest to newest and opens scrolled to
   the bottom (supersedes "newest first" for the Messages pane only).
+  The sidebar keeps its scroll position across page loads (`mpListScroll`).
   Sidebar sections (Favorites, Internal, External) collapse; the choice is
   remembered per device, and search or the category filter opens them all.

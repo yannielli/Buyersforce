@@ -217,4 +217,18 @@
   });
 
   apply();
+
+  // Opening a conversation loads a new page, so put the list back where it
+  // was. An unread one drops from the top to its alphabetical spot once
+  // opened; follow it there if that takes it out of view.
+  scroll.scrollTop = Number(sessionStorage.getItem("mpListScroll")) || 0;
+  const active = scroll.querySelector(".mp-row.active");
+  if (active && !active.hidden) {
+    const box = scroll.getBoundingClientRect();
+    const row = active.getBoundingClientRect();
+    if (row.top < box.top || row.bottom > box.bottom) {
+      scroll.scrollTop += row.top - box.top - (box.height - row.height) / 2;
+    }
+  }
+  window.addEventListener("pagehide", () => sessionStorage.setItem("mpListScroll", scroll.scrollTop));
 })();
