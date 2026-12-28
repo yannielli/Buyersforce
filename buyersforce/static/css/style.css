@@ -1446,3 +1446,7 @@ button.mp-section-head:hover { color: var(--ink-primary); }
 .mp-chevron { display: inline-block; width: 10px; transition: transform .12s ease; }
 .mp-section-head[aria-expanded="false"] .mp-chevron { transform: rotate(-90deg); }
 .mp-section-unread { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 800; color: var(--brand); }
+.mp-people-line { display: block; font-size: 11.5px; font-weight: 500; color: var(--ink-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A short conversation sits at the bottom, next to the reply box. */
+.msg-list[data-order="oldest-first"] > :first-child { margin-top: auto; }
+.msg-list[data-order="oldest-first"] > * { flex-shrink: 0; }

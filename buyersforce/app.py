@@ -3189,6 +3189,12 @@ def _thread_header_view(thread, info, viewer):
     base["menu"] = thread_menu_data(thread, viewer, people)
     base["outsiders"] = [p["name"] for p in people if not _is_coworker(p, viewer)]
     base["partial_history"] = history_start(viewer["id"], thread["id"]) > 0
+    name = _given_name(thread)
+    if name:
+        base["subtitle"] = ", ".join(p["name"] for p in people) or base["title"]
+        base["title"] = name
+        base["custom_name"] = None
+        base["participants"] = None
     return base
 
 
@@ -3304,6 +3310,12 @@ def thread_menu_data(row, viewer, people=None):
     }
 
 
+def _given_name(row):
+    """The name someone typed for a conversation, if any."""
+    column = "subject" if row.get("type") == "teammate" else "custom_name"
+    return (row.get(column) or "").strip()
+
+
 def _decorate(shaped, viewer):
     out = []
     for r in shaped:
@@ -3314,8 +3326,16 @@ def _decorate(shaped, viewer):
         for p in people:
             words += [p["name"], p["company"], p["email"]]
         internal = thread_is_internal(r, viewer, people)
-        out.append({**r, **data, "ext_internal": internal,
-                    "search_text": " ".join(w for w in words if w).lower()})
+        row = {**r, **data, "ext_internal": internal,
+               "search_text": " ".join(w for w in words if w).lower()}
+        # A renamed conversation is listed (and alphabetized) under that
+        # name, with who's on it on the line below.
+        name = _given_name(r)
+        if name:
+            row["ext_title"] = name
+            row["ext_custom_name"] = None
+            row["people_line"] = ", ".join(p["name"] for p in people) or r["ext_title"]
+        out.append(row)
     return out
 
 

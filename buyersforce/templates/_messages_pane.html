@@ -58,6 +58,7 @@
     </span>
     <span class="mp-main">
       <span class="mp-title">{{ t.ext_title }}{% if t.ext_custom_name %} <span class="mp-nickname">&ldquo;{{ t.ext_custom_name }}&rdquo;</span>{% endif %}</span>
+      {% if t.people_line %}<span class="mp-people-line" title="{{ t.people_line }}">{{ t.people_line }}</span>{% endif %}
       {% if t.categories or t.has_todo %}
       <span class="mp-tags">
         {% if t.has_todo %}<span class="mp-tag mp-tag-todo">To-do{% if t.todo_due %} &middot; {{ t.todo_due|fmt_time }}{% endif %}</span>{% endif %}
@@ -351,8 +352,8 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
   </div>
   {% endif %}
 
-  <div class="msg-list" data-thread-id="{{ thread.id }}" data-latest-id="{{ messages|max(attribute='id')|attr('id') if messages else 0 }}">
-    {% for m in messages %}
+  <div class="msg-list" data-order="oldest-first" data-thread-id="{{ thread.id }}" data-latest-id="{{ messages|max(attribute='id')|attr('id') if messages else 0 }}">
+    {% for m in messages|reverse %}
     <div class="msg-bubble {{ 'mine' if m.sender_user_id == g.user.id }}{{ ' is-new' if new_after is not none and m.id > new_after and m.sender_user_id != g.user.id }}">
       <div class="msg-meta">{{ mini_logo(m.sender_user_id) }}{{ m.sender_name }} &middot; {{ m.created_at|fmt_time }}</div>
       {% if m.body %}<div class="msg-body">{{ m.body }}</div>{% endif %}

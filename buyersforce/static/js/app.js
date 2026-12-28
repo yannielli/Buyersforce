@@ -740,26 +740,29 @@ document.addEventListener("DOMContentLoaded", () => {
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           if (!data || !data.messages || !data.messages.length) return;
+          // The Messages pane reads oldest-to-newest (newest at the bottom);
+          // the support ticket page still lists newest first.
+          const oldestFirst = list.dataset.order === "oldest-first";
           const wasAtTop = list.scrollTop <= 4;
+          const wasAtBottom = list.scrollHeight - list.scrollTop - list.clientHeight <= 40;
           const previousScrollTop = list.scrollTop;
           const previousScrollHeight = list.scrollHeight;
           const emptyState = list.querySelector(".empty-state");
           if (emptyState) emptyState.remove();
-          // The batch arrives oldest-first; this list itself renders
-          // newest-first top-to-bottom (matching every other listing in
-          // the app), so inserting each one at the current top, in
-          // order, naturally ends with the newest one on top.
+          // The batch arrives oldest-first.
           data.messages.forEach((m) => {
-            list.insertBefore(buildMessageBubble(m), list.firstChild);
+            const bubble = buildMessageBubble(m);
+            if (oldestFirst) list.appendChild(bubble);
+            else list.insertBefore(bubble, list.firstChild);
             list.dataset.latestId = m.id;
           });
-          if (wasAtTop) {
+          if (oldestFirst) {
+            // Follow along only if the viewer was already at the newest.
+            if (wasAtBottom) list.scrollTop = list.scrollHeight;
+          } else if (wasAtTop) {
             list.scrollTop = 0;
           } else {
-            // Keep whatever the viewer was already reading anchored in
-            // place -- new bubbles landed above it, so scrollTop has to
-            // grow by exactly how much taller the list just got, or the
-            // view would silently jump out from under them.
+            // Keep what was being read in place under the new bubbles.
             list.scrollTop = previousScrollTop + (list.scrollHeight - previousScrollHeight);
           }
           // Someone else's message just landed while this thread was

@@ -1,5 +1,15 @@
 // Messages page: right-click menu, dialogs, search box and category filter.
 (() => {
+  // Open every conversation at its newest message. Pictures load late and
+  // make the list taller, so go back to the bottom when they do.
+  const list = document.querySelector('.msg-list[data-order="oldest-first"]');
+  if (list) {
+    const toBottom = () => { list.scrollTop = list.scrollHeight; };
+    toBottom();
+    list.querySelectorAll("img").forEach((img) => img.addEventListener("load", toBottom));
+    window.addEventListener("load", toBottom);
+  }
+
   const menu = document.getElementById("mp-menu");
   const scroll = document.querySelector(".mp-scroll");
   if (!menu || !scroll) return;

@@ -1359,5 +1359,8 @@ Known rough edges worth remembering, not yet fixed:
   (default) or the whole thread (`thread_participants.
   history_from_message_id`, checked by `history_start()`). Any new place
   that shows message text or files must respect it.
+  A renamed conversation is listed and sorted under its name, people on the
+  line below. The open thread reads oldest to newest and opens scrolled to
+  the bottom (supersedes "newest first" for the Messages pane only).
   Sidebar sections (Favorites, Internal, External) collapse; the choice is
   remembered per device, and search or the category filter opens them all.
