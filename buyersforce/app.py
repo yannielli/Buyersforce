@@ -3301,7 +3301,13 @@ def thread_menu_data(row, viewer, people=None):
         "SELECT due_at FROM thread_todos WHERE user_id=? AND thread_id=?", (viewer["id"], row["id"]), one=True
     )
     categories = _category_names(viewer["id"], row["id"])
+    flag = dbm.query(
+        "SELECT is_flagged, flag_color FROM thread_reads WHERE user_id=? AND thread_id=?",
+        (viewer["id"], row["id"]), one=True,
+    )
     return {
+        # Flags set before colors existed are red.
+        "flag_color": (flag["flag_color"] or "red") if flag and flag["is_flagged"] else "",
         "categories": categories,
         "has_todo": bool(todo),
         "todo_due": todo["due_at"] if todo else None,
@@ -3501,6 +3507,9 @@ THREAD_ARCHIVED_SQL = (
 THREAD_FLAGGED_SQL = "COALESCE(tr.is_flagged, false) is_flagged"
 THREAD_SAVED_SQL = "COALESCE(tr.is_saved, false) is_saved"
 
+FLAG_COLORS = ["red", "orange", "yellow", "green", "blue", "purple"]
+app.jinja_env.globals["FLAG_COLORS"] = FLAG_COLORS
+
 
 def thread_reads_join_sql(alias="tr"):
     """A plain LEFT JOIN against thread_reads for ONE viewer (bind the
@@ -3664,6 +3673,29 @@ def set_thread_flag(user_id, thread_id, column, value):
         "RETURNING user_id",
         (user_id, thread_id, value),
     )
+    if column == "is_flagged" and not value:
+        dbm.execute(
+            "UPDATE thread_reads SET flag_color=NULL WHERE user_id=? AND thread_id=? RETURNING user_id",
+            (user_id, thread_id),
+        )
+
+
+@app.route("/app/messages/<int:thread_id>/flag", methods=("POST",))
+@login_required
+def set_thread_flag_color(thread_id):
+    """Flag a conversation in one of the colors, or remove it (blank)."""
+    _load_thread_for_user(thread_id, g.user)
+    color = request.form.get("color", "")
+    if color and color not in FLAG_COLORS:
+        abort(400)
+    set_thread_flag(g.user["id"], thread_id, "is_flagged", bool(color))
+    if color:
+        dbm.execute(
+            "UPDATE thread_reads SET flag_color=? WHERE user_id=? AND thread_id=? RETURNING user_id",
+            (color, g.user["id"], thread_id),
+        )
+    flash(f"Flagged {color}." if color else "Flag removed.", "success")
+    return redirect(_safe_redirect_target(request.form.get("next"), url_for(_messages_route_for(g.user))))
 
 
 @app.route("/app/messages/<int:thread_id>/toggle-unread", methods=("POST",))

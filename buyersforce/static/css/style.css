@@ -1453,3 +1453,18 @@ button.mp-section-head:hover { color: var(--ink-primary); }
 .mp-menu button[data-action] { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .mp-menu button[hidden] { display: none; }
 .mp-menu-icon { width: 18px; text-align: center; flex: 0 0 auto; }
+.mp-flag-svg { width: 14px; height: 14px; display: block; fill: currentColor; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.flag-red { color: #d92d20; } .flag-orange { color: #f57c00; } .flag-yellow { color: #e6b800; }
+.flag-green { color: #2e9e44; } .flag-blue { color: #1d72d8; } .flag-purple { color: #8e44ce; }
+.flag-none { color: var(--ink-muted); } .flag-none .cloth { fill: none; }
+.mp-menu-icon .mp-flag-svg { margin: 0 auto; }
+.mp-menu-caret { margin-left: auto; font-size: 10px; color: var(--ink-muted); }
+.mp-flag-list { margin-left: 18px; }
+.mp-flag-list[hidden], .mp-menu button.mp-flag-choice[hidden], .mp-flag-popover button[hidden] { display: none; }
+.mp-menu button.mp-flag-choice, .mp-flag-popover .mp-flag-choice {
+  display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: none; cursor: pointer;
+  font-family: inherit; font-size: 13px; color: var(--ink-primary); padding: 6px 10px; border-radius: 6px; text-align: left; white-space: nowrap;
+}
+.mp-menu button.mp-flag-choice:hover, .mp-flag-popover .mp-flag-choice:hover { background: var(--brand-tint); }
+.mp-menu button.mp-flag-choice.current, .mp-flag-popover .mp-flag-choice.current { font-weight: 800; background: var(--page); }
+.mp-flag-popover { width: 160px; }

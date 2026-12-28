@@ -1354,7 +1354,8 @@ Known rough edges worth remembering, not yet fixed:
   `thread_todos`), a Category filter tab, a search box, and meetings
   scheduled from a conversation (`thread_meetings`,
   `thread_meeting_attendees`, shown on every role's Calendar, no emails).
-  Not built: flag colors, to-do reminders.
+  Flags come in six colors (`thread_reads.flag_color`, NULL = red), chosen
+  from a list in the menu and thread header. Not built: to-do reminders.
   "Add people" asks what the newcomer sees: the latest message onward
   (default) or the whole thread (`thread_participants.
   history_from_message_id`, checked by `history_start()`). Any new place

@@ -50,7 +50,7 @@
 {% macro mini_logo(user_id) %}{% set logo = company_logo_url(user_id) %}{% if logo %}<img class="mp-mini-logo" src="{{ logo }}" alt="" onerror="this.remove();">{% endif %}{% endmacro %}
 
 {% macro row(t, thread_route, open_thread_id, list_url, show_kind=false) %}
-<div class="mp-row{{ ' unread' if t.is_unread }}{{ ' active' if open_thread_id and t.id == open_thread_id }}" data-row {{ thread_data(t.id, t.ext_title, t, t.is_unread, t.is_flagged, t.is_saved, (t.subject if t.ext_kind == 'teammate' else t.custom_name)) }} data-search="{{ t.search_text }}">
+<div class="mp-row{{ ' unread' if t.is_unread }}{{ ' active' if open_thread_id and t.id == open_thread_id }}" data-row {{ thread_data(t.id, t.ext_title, t, t.is_unread, t.is_flagged, t.is_saved, (t.subject if t.ext_kind == 'teammate' else t.custom_name)) }} data-can-add="{{ 1 if t.ext_kind in ('teammate', 'vendor', 'direct') else 0 }}" data-search="{{ t.search_text }}">
   <a class="mp-row-link" href="{{ url_for(thread_route, thread_id=t.id) }}">
     <span class="vendor-logo mp-avatar" style="background:{{ t.ext_accent }};">
       {% if t.ext_logo_url %}<img src="{{ t.ext_logo_url }}" alt="" onerror="this.remove();">{% endif %}
@@ -76,7 +76,7 @@
   </a>
   <span class="mp-meta">
     {% if t.is_unread %}<span class="mp-unread-dot" title="Unread"></span>{% endif %}
-    {% if t.is_flagged %}<span class="mp-flag" title="Flagged">&#128681;</span>{% endif %}
+    {% if t.is_flagged %}<span class="mp-flag" title="Flagged {{ t.flag_color }}">{{ flag_icon(t.flag_color) }}</span>{% endif %}
     {% if t.people %}<button class="mp-star-btn" type="button" data-open-dialog="meeting" title="Schedule a meeting">&#128197;</button>{% endif %}
     <form method="post" action="{{ url_for('toggle_thread_save', thread_id=t.id) }}">
       <input type="hidden" name="next" value="{{ list_url or request.path }}">
@@ -87,8 +87,17 @@
 </div>
 {% endmacro %}
 
+{% macro flag_icon(color) -%}
+<svg class="mp-flag-svg flag-{{ color or 'none' }}" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 1.5v13" /><path class="cloth" d="M3.5 2.5h9.5l-2.5 3.25 2.5 3.25H3.5z" /></svg>
+{%- endmacro %}
+
+{% macro flag_choices(current) %}
+{% for c in FLAG_COLORS %}<button type="submit" class="mp-flag-choice{{ ' current' if c == current }}" name="color" value="{{ c }}" data-color="{{ c }}">{{ flag_icon(c) }}<span>{{ c|capitalize }}</span></button>{% endfor %}
+<button type="submit" class="mp-flag-choice mp-flag-remove" name="color" value="" data-color="" {% if not current %}hidden{% endif %}>{{ flag_icon('') }}<span>Remove flag</span></button>
+{% endmacro %}
+
 {% macro thread_data(id, title, d, is_unread, is_flagged, is_saved, rename_value) -%}
-data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categories|tojson }}' data-people='{{ d.people|tojson }}' data-unread="{{ 1 if is_unread else 0 }}" data-flagged="{{ 1 if is_flagged else 0 }}" data-saved="{{ 1 if is_saved else 0 }}" data-todo="{{ 1 if d.has_todo else 0 }}" data-todo-due="{{ d.todo_input }}" data-rename="{{ rename_value or '' }}"
+data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categories|tojson }}' data-people='{{ d.people|tojson }}' data-unread="{{ 1 if is_unread else 0 }}" data-flagged="{{ 1 if is_flagged else 0 }}" data-flag-color="{{ d.flag_color }}" data-saved="{{ 1 if is_saved else 0 }}" data-todo="{{ 1 if d.has_todo else 0 }}" data-todo-due="{{ d.todo_input }}" data-rename="{{ rename_value or '' }}"
 {%- endmacro %}
 
 {% macro new_internal_thread_form(new_team_route) %}
@@ -117,8 +126,10 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
 
 {% macro menu_and_dialogs() %}
 <div class="mp-menu" id="mp-menu" hidden role="menu">
+  <button type="button" data-action="people"><span class="mp-menu-icon" aria-hidden="true">&#128101;</span><span class="mp-menu-text">Add people&hellip;</span></button>
   <button type="button" data-action="unread"><span class="mp-menu-icon" aria-hidden="true">&#9993;&#65039;</span><span class="mp-menu-text">Mark as unread</span></button>
-  <button type="button" data-action="flag"><span class="mp-menu-icon" aria-hidden="true">&#128681;</span><span class="mp-menu-text">Flag</span></button>
+  <button type="button" data-action="flag" aria-expanded="false"><span class="mp-menu-icon" aria-hidden="true">{{ flag_icon('red') }}</span><span class="mp-menu-text">Flag</span><span class="mp-menu-caret" aria-hidden="true">&#9662;</span></button>
+  <div class="mp-flag-list" id="mp-flag-list" hidden>{{ flag_choices('') }}</div>
   <button type="button" data-action="save"><span class="mp-menu-icon" aria-hidden="true">&#9734;</span><span class="mp-menu-text">Add to Favorites</span></button>
   <button type="button" data-action="categorize"><span class="mp-menu-icon" aria-hidden="true">&#127991;&#65039;</span><span class="mp-menu-text">Categorize&hellip;</span></button>
   <button type="button" data-action="todo"><span class="mp-menu-icon" aria-hidden="true">&#9745;&#65039;</span><span class="mp-menu-text">Add to To-Dos&hellip;</span></button>
@@ -126,7 +137,7 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
   <button type="button" data-action="rename"><span class="mp-menu-icon" aria-hidden="true">&#9998;</span><span class="mp-menu-text">Rename&hellip;</span></button>
   <button type="button" data-action="archive"><span class="mp-menu-icon" aria-hidden="true">&#128450;&#65039;</span><span class="mp-menu-text">Archive</span></button>
 </div>
-<form method="post" id="mp-quick-form" hidden><input type="hidden" name="next"><input type="hidden" name="name"></form>
+<form method="post" id="mp-quick-form" hidden><input type="hidden" name="next"><input type="hidden" name="name"><input type="hidden" name="color"></form>
 
 <dialog class="mp-dialog" id="mp-dialog-categorize">
   <form method="post">
@@ -271,7 +282,7 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
       {% endif %}
     </div>
     <div class="mp-head-actions">
-      {# Same order as the right-click menu; extras (add, block) at the ends. #}
+      {# Same order as the right-click menu; Block, which isn't in it, goes last. #}
       {% if header.can_add_people %}{{ add_people_popover(thread, header) }}{% endif %}
       {# Redirects to the list, not back to this same thread page --
          opening a thread always calls mark_thread_read(), so bouncing
@@ -281,10 +292,15 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
         <input type="hidden" name="next" value="{{ url_for(messages_route) }}">
         <button class="icon-btn" type="submit" title="Mark as unread (follow up later)">&#9993;&#65039;</button>
       </form>
-      <form method="post" action="{{ url_for('toggle_thread_flag', thread_id=thread.id) }}">
-        <input type="hidden" name="next" value="{{ request.path }}">
-        <button class="icon-btn{{ ' flag-active' if is_flagged }}" type="submit" title="{{ 'Remove important flag' if is_flagged else 'Flag as important' }}">&#128681;</button>
-      </form>
+      <details class="mp-popover-wrap">
+        <summary class="icon-btn" title="{{ 'Flagged ' ~ header.menu.flag_color if is_flagged else 'Flag' }}">{{ flag_icon(header.menu.flag_color or 'none') }}</summary>
+        <div class="mp-popover mp-flag-popover">
+          <form method="post" action="{{ url_for('set_thread_flag_color', thread_id=thread.id) }}">
+            <input type="hidden" name="next" value="{{ request.path }}">
+            {{ flag_choices(header.menu.flag_color) }}
+          </form>
+        </div>
+      </details>
       <form method="post" action="{{ url_for('toggle_thread_save', thread_id=thread.id) }}">
         <input type="hidden" name="next" value="{{ request.path }}">
         <button class="icon-btn{{ ' save-active' if is_saved }}" type="submit" title="{{ 'Remove from Favorites' if is_saved else 'Add to Favorites' }}">{% if is_saved %}&#9733;{% else %}&#9734;{% endif %}</button>

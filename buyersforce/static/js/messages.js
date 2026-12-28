@@ -72,18 +72,48 @@
     b.addEventListener("click", () => b.closest("dialog").close());
   });
 
+  // Deferred so the click that asked for it doesn't immediately close it.
+  const openAddPeople = () => setTimeout(() => {
+    const button = document.querySelector(".mp-add-people-btn");
+    if (button) button.parentElement.open = true;
+  });
+  const url = new URL(window.location.href);
+  if (url.searchParams.has("people")) {
+    openAddPeople();
+    url.searchParams.delete("people");
+    window.history.replaceState(null, "", url);
+  }
+
+  const flagList = document.getElementById("mp-flag-list");
+  flagList.addEventListener("click", (e) => {
+    const choice = e.target.closest("[data-color]");
+    if (!choice) return;
+    e.preventDefault();
+    menu.hidden = true;
+    quick.elements.color.value = choice.dataset.color;
+    send("flag");
+  });
+
   const showMenu = (row, x, y) => {
     target = row;
     const label = (action, text) => { menu.querySelector(`[data-action=${action}] .mp-menu-text`).textContent = text; };
     const icon = (action, glyph) => { menu.querySelector(`[data-action=${action}] .mp-menu-icon`).textContent = glyph; };
     label("unread", row.dataset.unread === "1" ? "Mark as read" : "Mark as unread");
-    label("flag", row.dataset.flagged === "1" ? "Remove flag" : "Flag");
+    label("flag", "Flag");
+    const color = row.dataset.flagColor;
+    const flagItem = menu.querySelector("[data-action=flag]");
+    flagItem.setAttribute("aria-expanded", "false");
+    flagItem.querySelector("svg").setAttribute("class", `mp-flag-svg flag-${color || "none"}`);
+    flagList.hidden = true;
+    flagList.querySelectorAll("[data-color]").forEach((b) => b.classList.toggle("current", b.dataset.color === color));
+    flagList.querySelector(".mp-flag-remove").hidden = !color;
     label("save", row.dataset.saved === "1" ? "Remove from Favorites" : "Add to Favorites (star)");
     label("todo", row.dataset.todo === "1" ? "Edit to-do\u2026" : "Add to To-Dos\u2026");
     label("archive", archivedView ? "Restore from Archive" : "Archive");
     icon("save", row.dataset.saved === "1" ? "\u2605" : "\u2606");
     icon("archive", archivedView ? "\u21a9\ufe0f" : "\ud83d\uddc2\ufe0f");
     menu.querySelector("[data-action=meeting]").hidden = JSON.parse(row.dataset.people).length === 0;
+    menu.querySelector("[data-action=people]").hidden = row.dataset.canAdd !== "1";
     menu.hidden = false;
     menu.style.left = `${Math.min(x, window.innerWidth - menu.offsetWidth - 8)}px`;
     menu.style.top = `${Math.min(y, window.innerHeight - menu.offsetHeight - 8)}px`;
@@ -115,9 +145,22 @@
   menu.addEventListener("click", (e) => {
     const action = e.target.closest("[data-action]")?.dataset.action;
     if (!action) return;
+    if (action === "flag") {
+      // Open the color list in place, keeping the menu on screen.
+      flagList.hidden = !flagList.hidden;
+      e.target.closest("[data-action]").setAttribute("aria-expanded", String(!flagList.hidden));
+      const top = menu.getBoundingClientRect().top;
+      menu.style.top = `${Math.max(8, Math.min(top, window.innerHeight - menu.offsetHeight - 8))}px`;
+      return;
+    }
     menu.hidden = true;
+    if (action === "people") {
+      // The people to pick from are on the conversation itself, so open it
+      // there; if it isn't the open one, go to it first.
+      if (isOpen(target)) openAddPeople();
+      else window.location.href = `${target.querySelector(".mp-row-link").href}?people=1`;
+    }
     if (action === "unread") send("toggle-unread", isOpen(target) ? listUrl : null);
-    if (action === "flag") send("toggle-flag");
     if (action === "save") send("toggle-save");
     if (action === "archive") send(archivedView ? "restore" : "delete", isOpen(target) ? listUrl : null);
     if (action === "rename") {

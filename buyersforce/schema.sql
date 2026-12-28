@@ -559,6 +559,8 @@ CREATE TABLE vendor_requests (
 -- resolution.
 CREATE TABLE thread_reads (
     user_id INTEGER NOT NULL REFERENCES users(id),
+    -- red/orange/yellow/green/blue/purple when flagged; NULL = red.
+    flag_color TEXT,
     thread_id INTEGER NOT NULL REFERENCES threads(id),
     last_read_message_id INTEGER NOT NULL DEFAULT 0,
     -- Set when THIS user deletes the thread out of their own view --

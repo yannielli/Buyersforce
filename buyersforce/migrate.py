@@ -114,6 +114,7 @@ def run_migrations():
             _load_sample_admin_messages_2026_12_27(cur)
             _add_message_organizer_tables_2026_12_28(cur)
             _add_participant_history_start_2026_12_28(cur)
+            _add_flag_color_2026_12_28(cur)
     finally:
         con.close()
 
@@ -165,6 +166,11 @@ def _add_message_organizer_tables_2026_12_28(cur):
 )
         """
     )
+
+
+def _add_flag_color_2026_12_28(cur):
+    # NULL with is_flagged set means red, so existing flags keep their look.
+    cur.execute("ALTER TABLE thread_reads ADD COLUMN IF NOT EXISTS flag_color TEXT")
 
 
 def _add_participant_history_start_2026_12_28(cur):
