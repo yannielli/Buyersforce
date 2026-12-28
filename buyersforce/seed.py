@@ -252,9 +252,15 @@ def run(force=False):
         con.commit()
 
         # ---- Active evaluation with multiple reviewers scoring Aegis Shield ----
+        # Every evaluation belongs to a project (see schema.sql).
+        project1 = insert_id(
+            "INSERT INTO eval_projects (template_id, company, name, created_by) VALUES (?, ?, ?, ?)",
+            (tmpl1, "Meridian Health", "Runtime security shortlist", dana),
+        )
         eval1 = insert_id(
-            "INSERT INTO evaluations (template_id, vendor_id, company, created_by) VALUES (?, ?, ?, ?)",
-            (tmpl1, vendor_ids["Aegis Shield"], "Meridian Health", dana),
+            "INSERT INTO evaluations (template_id, vendor_id, company, created_by, project_id) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (tmpl1, vendor_ids["Aegis Shield"], "Meridian Health", dana, project1),
         )
 
         dana_scores = [5, 4, 4, 3, 4]
