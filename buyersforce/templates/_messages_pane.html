@@ -117,14 +117,14 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
 
 {% macro menu_and_dialogs() %}
 <div class="mp-menu" id="mp-menu" hidden role="menu">
-  <button type="button" data-action="unread">Mark as unread</button>
-  <button type="button" data-action="flag">Flag</button>
-  <button type="button" data-action="save">Add to Favorites</button>
-  <button type="button" data-action="categorize">Categorize&hellip;</button>
-  <button type="button" data-action="todo">Add to To-Dos&hellip;</button>
-  <button type="button" data-action="meeting">Schedule a meeting&hellip;</button>
-  <button type="button" data-action="rename">Rename&hellip;</button>
-  <button type="button" data-action="archive">Archive</button>
+  <button type="button" data-action="unread"><span class="mp-menu-icon" aria-hidden="true">&#9993;&#65039;</span><span class="mp-menu-text">Mark as unread</span></button>
+  <button type="button" data-action="flag"><span class="mp-menu-icon" aria-hidden="true">&#128681;</span><span class="mp-menu-text">Flag</span></button>
+  <button type="button" data-action="save"><span class="mp-menu-icon" aria-hidden="true">&#9734;</span><span class="mp-menu-text">Add to Favorites</span></button>
+  <button type="button" data-action="categorize"><span class="mp-menu-icon" aria-hidden="true">&#127991;&#65039;</span><span class="mp-menu-text">Categorize&hellip;</span></button>
+  <button type="button" data-action="todo"><span class="mp-menu-icon" aria-hidden="true">&#9745;&#65039;</span><span class="mp-menu-text">Add to To-Dos&hellip;</span></button>
+  <button type="button" data-action="meeting"><span class="mp-menu-icon" aria-hidden="true">&#128197;</span><span class="mp-menu-text">Schedule a meeting&hellip;</span></button>
+  <button type="button" data-action="rename"><span class="mp-menu-icon" aria-hidden="true">&#9998;</span><span class="mp-menu-text">Rename&hellip;</span></button>
+  <button type="button" data-action="archive"><span class="mp-menu-icon" aria-hidden="true">&#128450;&#65039;</span><span class="mp-menu-text">Archive</span></button>
 </div>
 <form method="post" id="mp-quick-form" hidden><input type="hidden" name="next"><input type="hidden" name="name"></form>
 
@@ -271,11 +271,8 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
       {% endif %}
     </div>
     <div class="mp-head-actions">
-      {% if header.menu.people %}<button class="icon-btn" type="button" data-open-dialog="meeting" title="Schedule a meeting">&#128197;</button>{% endif %}
-      <button class="icon-btn" type="button" data-open-dialog="categorize" title="Categorize">&#127991;&#65039;</button>
-      <button class="icon-btn{{ ' save-active' if header.menu.has_todo }}" type="button" data-open-dialog="todo" title="To-do">&#9745;&#65039;</button>
+      {# Same order as the right-click menu; extras (add, block) at the ends. #}
       {% if header.can_add_people %}{{ add_people_popover(thread, header) }}{% endif %}
-      {% if header.can_rename %}{{ rename_popover(thread, header) }}{% endif %}
       {# Redirects to the list, not back to this same thread page --
          opening a thread always calls mark_thread_read(), so bouncing
          back here would immediately clear the manually_unread flag
@@ -292,13 +289,10 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
         <input type="hidden" name="next" value="{{ request.path }}">
         <button class="icon-btn{{ ' save-active' if is_saved }}" type="submit" title="{{ 'Remove from Favorites' if is_saved else 'Add to Favorites' }}">{% if is_saved %}&#9733;{% else %}&#9734;{% endif %}</button>
       </form>
-      {% if header.block_user_id %}
-      <form method="post" action="{{ url_for('block_vendor') }}">
-        <input type="hidden" name="blocked_user_id" value="{{ header.block_user_id }}">
-        <input type="hidden" name="next" value="{{ request.path }}">
-        <button class="icon-btn" type="submit" title="Block this vendor">&#128683;</button>
-      </form>
-      {% endif %}
+      <button class="icon-btn" type="button" data-open-dialog="categorize" title="Categorize">&#127991;&#65039;</button>
+      <button class="icon-btn{{ ' save-active' if header.menu.has_todo }}" type="button" data-open-dialog="todo" title="To-do">&#9745;&#65039;</button>
+      {% if header.menu.people %}<button class="icon-btn" type="button" data-open-dialog="meeting" title="Schedule a meeting">&#128197;</button>{% endif %}
+      {% if header.can_rename %}{{ rename_popover(thread, header) }}{% endif %}
       {% if is_deleted %}
       <form method="post" action="{{ url_for('restore_thread', thread_id=thread.id) }}">
         <input type="hidden" name="next" value="{{ request.path }}">
@@ -308,6 +302,13 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
       <form method="post" action="{{ url_for('delete_thread', thread_id=thread.id) }}">
         <input type="hidden" name="next" value="{{ url_for(messages_route) }}">
         <button class="icon-btn" type="submit" title="Archive conversation">&#128450;&#65039;</button>
+      </form>
+      {% endif %}
+      {% if header.block_user_id %}
+      <form method="post" action="{{ url_for('block_vendor') }}">
+        <input type="hidden" name="blocked_user_id" value="{{ header.block_user_id }}">
+        <input type="hidden" name="next" value="{{ request.path }}">
+        <button class="icon-btn" type="submit" title="Block this vendor">&#128683;</button>
       </form>
       {% endif %}
     </div>

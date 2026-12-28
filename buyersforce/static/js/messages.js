@@ -74,12 +74,15 @@
 
   const showMenu = (row, x, y) => {
     target = row;
-    const label = (action, text) => { menu.querySelector(`[data-action=${action}]`).textContent = text; };
+    const label = (action, text) => { menu.querySelector(`[data-action=${action}] .mp-menu-text`).textContent = text; };
+    const icon = (action, glyph) => { menu.querySelector(`[data-action=${action}] .mp-menu-icon`).textContent = glyph; };
     label("unread", row.dataset.unread === "1" ? "Mark as read" : "Mark as unread");
     label("flag", row.dataset.flagged === "1" ? "Remove flag" : "Flag");
     label("save", row.dataset.saved === "1" ? "Remove from Favorites" : "Add to Favorites (star)");
     label("todo", row.dataset.todo === "1" ? "Edit to-do\u2026" : "Add to To-Dos\u2026");
     label("archive", archivedView ? "Restore from Archive" : "Archive");
+    icon("save", row.dataset.saved === "1" ? "\u2605" : "\u2606");
+    icon("archive", archivedView ? "\u21a9\ufe0f" : "\ud83d\uddc2\ufe0f");
     menu.querySelector("[data-action=meeting]").hidden = JSON.parse(row.dataset.people).length === 0;
     menu.hidden = false;
     menu.style.left = `${Math.min(x, window.innerWidth - menu.offsetWidth - 8)}px`;
@@ -110,7 +113,7 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") menu.hidden = true; });
 
   menu.addEventListener("click", (e) => {
-    const action = e.target.dataset.action;
+    const action = e.target.closest("[data-action]")?.dataset.action;
     if (!action) return;
     menu.hidden = true;
     if (action === "unread") send("toggle-unread", isOpen(target) ? listUrl : null);

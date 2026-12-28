@@ -1450,3 +1450,6 @@ button.mp-section-head:hover { color: var(--ink-primary); }
 /* A short conversation sits at the bottom, next to the reply box. */
 .msg-list[data-order="oldest-first"] > :first-child { margin-top: auto; }
 .msg-list[data-order="oldest-first"] > * { flex-shrink: 0; }
+.mp-menu button[data-action] { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.mp-menu button[hidden] { display: none; }
+.mp-menu-icon { width: 18px; text-align: center; flex: 0 0 auto; }
