@@ -2677,6 +2677,19 @@ def connected_buyer_ids(seller):
     return {b["id"] for b in buyers if not is_message_blocked(b["id"], seller)}
 
 
+def hide_unconnected_leads(leads, seller):
+    """A buyer who only shortlisted a vendor stays unnamed to its sellers:
+    the row is kept, the identity is removed before it reaches a page."""
+    connected = connected_buyer_ids(seller)
+    out = []
+    for lead in leads:
+        if lead["buyer_user_id"] not in connected:
+            lead = {**lead, "hidden": True, "buyer_user_id": None, "buyer_name": "🔒 Name hidden",
+                    "buyer_company": "", "buyer_title": "", "buyer_photo": None}
+        out.append(lead)
+    return out
+
+
 def _can_message(user, candidate):
     """Buyers and sellers can message their own teammates and anyone on
     the other side of the marketplace. Buyers can additionally message
@@ -9255,7 +9268,7 @@ def seller_dashboard():
         "listings": dbm.query("SELECT COUNT(*) c FROM listings WHERE vendor_id=?", (vendor["id"],), one=True)["c"],
     }
     return render_template(
-        "seller/dashboard.html", vendor=vendor, leads=leads[:6], counts=counts, meetings=meetings[:5],
+        "seller/dashboard.html", vendor=vendor, leads=hide_unconnected_leads(leads[:6], g.user), counts=counts, meetings=meetings[:5],
         is_editor=is_editor,
     )
 
@@ -9870,8 +9883,8 @@ def seller_leads():
         "WHERE s.vendor_id=? ORDER BY s.created_at DESC",
         (vendor["id"],),
     )
-    return render_template("seller/leads.html", vendor=vendor, leads=leads, is_editor=is_editor,
-                           connected=connected_buyer_ids(g.user))
+    return render_template("seller/leads.html", vendor=vendor, is_editor=is_editor,
+                           leads=hide_unconnected_leads(leads, g.user))
 
 
 @app.route("/app/seller/leads/<int:lead_user_id>/sync", methods=("POST",))

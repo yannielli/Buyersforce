@@ -40,7 +40,7 @@
           {% else %}
           <span class="vendor-logo" style="background:var(--brand); width:26px;height:26px;font-size:10px;">{{ l.buyer_name[0] }}</span>
           {% endif %}
-          <span>{{ l.buyer_name }} <span class="hint">· {{ l.buyer_company }}</span></span>
+          <span>{{ l.buyer_name }}{% if l.buyer_company %} <span class="hint">· {{ l.buyer_company }}</span>{% endif %}</span>
         </span>
         <span class="badge {{ 'badge-good' if l.status in ['shortlisted','selected'] else ('badge-brand' if l.status == 'evaluating' else 'badge-neutral') }}">{{ l.status|capitalize }}</span>
       </div>
