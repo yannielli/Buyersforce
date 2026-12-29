@@ -1,0 +1,13 @@
+<div class="form-row">
+  <div class="field"><label>Reminder before expiration</label>
+    {% set days = record.reminder_days if record else 90 %}
+    <select name="reminder_days" data-reveal="custom">
+      {% for d in reminder_choices %}<option value="{{ d }}" {{ 'selected' if d == days }}>{{ d }} days</option>{% endfor %}
+      <option value="custom" {{ 'selected' if days not in reminder_choices }}>Choose number of days</option>
+    </select>
+  </div>
+  <div class="field" data-revealed {% if days in reminder_choices %}hidden{% endif %}><label>Number of days</label>
+    <input type="number" name="reminder_custom" min="1" max="730" value="{{ days if days not in reminder_choices else '' }}">
+  </div>
+</div>
+<div class="field"><label>Notes</label><textarea name="notes" rows="2">{{ record.notes if record else '' }}</textarea></div>

@@ -1,0 +1,4 @@
+{% if r.days_left is none %}—
+{% elif r.days_left < 0 %}<span class="badge badge-serious">Expired {{ -r.days_left }} day{{ 's' if r.days_left != -1 }} ago</span>
+{% elif r.alert %}<span class="badge badge-warning">{{ 'Expires today' if r.days_left == 0 else r.days_left ~ ' day' ~ ('s' if r.days_left != 1) ~ ' left' }}</span>
+{% else %}<span class="hint">Reminds {{ r.reminder_days }} days before</span>{% endif %}

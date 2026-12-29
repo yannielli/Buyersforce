@@ -1,0 +1,13 @@
+<div class="form-row">
+  <div class="field"><label>Customer company</label><input type="text" name="customer_company" required value="{{ deal.customer_company if deal else (lead.company if lead else '') }}"></div>
+  <div class="field"><label>Deal name (optional)</label><input type="text" name="name" value="{{ deal.name if deal else '' }}" placeholder="e.g. Platform rollout"></div>
+</div>
+<div class="form-row">
+  <div class="field"><label>Deal size ($)</label><input type="text" name="value" inputmode="decimal" value="{{ deal.value if deal and deal.value is not none else '' }}"></div>
+  <div class="field"><label>Sales stage</label>
+    <select name="stage">{% for s in stages %}<option {{ 'selected' if deal and deal.stage == s }}>{{ s }}</option>{% endfor %}</select>
+  </div>
+  <div class="field"><label>Or add a new stage</label><input type="text" name="custom_stage" maxlength="40" placeholder="Type a stage name"></div>
+  <div class="field"><label>Close date</label><input type="date" name="close_date" value="{{ deal.close_date or '' if deal else '' }}"></div>
+</div>
+<div class="field"><label>Notes</label><textarea name="notes" rows="2">{{ deal.notes if deal else '' }}</textarea></div>

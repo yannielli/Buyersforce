@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ deal.customer_company }}{% endblock %}
+{% block content %}
+<p><a class="btn btn-ghost btn-sm" href="{{ url_for('seller_deals') }}">← All deals</a></p>
+<div class="page-header">
+  <div>
+    <span class="eyebrow">{{ deal.name }}</span>
+    <h1>{{ deal.customer_company }}</h1>
+    <p class="lede">{{ deal.value|money }} · closes {{ deal.close_date|day }}{% if deal.archived %} · Archived{% endif %}</p>
+  </div>
+  <span class="badge badge-brand">{{ deal.stage }}</span>
+</div>
+
+<form class="card" method="post" action="{{ url_for('seller_deal', item_id=deal.id) }}">
+  {% include "seller/_deal_fields.html" %}
+  <button class="btn btn-primary btn-sm" type="submit">Save deal</button>
+</form>
+
+{% include "_tracked_people.html" %}
+{% endblock %}

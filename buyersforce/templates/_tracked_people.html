@@ -1,0 +1,99 @@
+{# Contacts, sharing and archive controls for one vendor record or deal. #}
+<div class="section-title" style="margin-top:26px;"><h2>{{ 'Sales rep and contacts' if kind == 'record' else 'Key contacts' }}</h2></div>
+<div class="card">
+  {% if contacts %}
+  <div class="table-scroll">
+  <table class="table">
+    <tr><th>Name</th><th>Company side</th><th>Title</th><th>Phone</th><th>Email</th><th></th></tr>
+    {% for c in contacts %}
+    <tr>
+      <td><strong>{{ c.name }}</strong>{% if c.on_bf %} <span class="badge badge-brand">On BuyersForce</span>{% endif %}</td>
+      <td>{% if c.side == 'ours' %}Ours{% else %}{{ 'Vendor' if kind == 'record' else 'Customer' }}{% endif %}</td>
+      <td>{{ c.title }}</td>
+      <td>{{ c.phone }}</td>
+      <td>{{ c.email }}</td>
+      <td class="row-actions">
+        {% if c.thread_url %}<a class="btn btn-secondary btn-sm" href="{{ c.thread_url }}">Open conversation</a>
+        {% elif c.message_url %}<a class="btn btn-primary btn-sm" href="{{ c.message_url }}">Message</a>
+        {% elif c.blocked_reason %}<span class="hint">{{ c.blocked_reason }}</span>{% endif %}
+        <form method="post" action="{{ url_for('tracked_action', kind=kind, item_id=item.id, action='remove-contact') }}" onsubmit="return confirm('Remove this contact?');">
+          <input type="hidden" name="contact_id" value="{{ c.id }}">
+          <button class="btn btn-ghost btn-sm" type="submit">Remove</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  </div>
+  {% else %}
+  <p class="hint">No contacts yet.</p>
+  {% endif %}
+
+  {% if pickable %}
+  <form method="post" action="{{ url_for('tracked_action', kind=kind, item_id=item.id, action='add-contact') }}" class="inline-add">
+    <label>Add from BuyersForce
+      <select name="contact_user_id" required>
+        <option value="">Choose a person…</option>
+        {% for u in pickable %}<option value="{{ u.id }}">{{ u.name }} — {{ u.company }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="btn btn-secondary btn-sm" type="submit">Add</button>
+  </form>
+  {% endif %}
+
+  <details>
+    <summary class="btn btn-ghost btn-sm">+ Add someone not on BuyersForce</summary>
+    <form method="post" action="{{ url_for('tracked_action', kind=kind, item_id=item.id, action='add-contact') }}">
+      <div class="form-row">
+        <div class="field"><label>Name</label><input type="text" name="contact_name" required></div>
+        <div class="field"><label>Title</label><input type="text" name="contact_title"></div>
+      </div>
+      <div class="form-row">
+        <div class="field"><label>Phone</label><input name="contact_phone" type="tel"></div>
+        <div class="field"><label>Email</label><input name="contact_email" type="email"></div>
+        <div class="field"><label>Company side</label>
+          <select name="side"><option value="theirs">{{ 'Vendor' if kind == 'record' else 'Customer' }}</option><option value="ours">Ours</option></select>
+        </div>
+      </div>
+      <button class="btn btn-secondary btn-sm" type="submit">Add contact</button>
+    </form>
+  </details>
+</div>
+
+<div class="section-title" style="margin-top:26px;"><h2>Who can see this</h2></div>
+<div class="card">
+  <p class="hint" style="margin-top:0;">🔒 Only {{ 'you' if is_owner else item.owner_name }} and the coworkers listed here.</p>
+  {% for s in shared %}
+  <div class="mock-row">
+    <span>{{ s.name }}</span>
+    {% if is_owner %}
+    <form method="post" action="{{ url_for('tracked_action', kind=kind, item_id=item.id, action='unshare') }}">
+      <input type="hidden" name="user_id" value="{{ s.id }}">
+      <button class="btn btn-ghost btn-sm" type="submit">Remove</button>
+    </form>
+    {% endif %}
+  </div>
+  {% endfor %}
+  {% if is_owner and can_share_with %}
+  <form method="post" action="{{ url_for('tracked_action', kind=kind, item_id=item.id, action='share') }}" class="inline-add">
+    <label>Share with a coworker
+      <select name="user_id" required>
+        <option value="">Choose a coworker…</option>
+        {% for u in can_share_with %}<option value="{{ u.id }}">{{ u.name }}</option>{% endfor %}
+      </select>
+    </label>
+    <button class="btn btn-secondary btn-sm" type="submit">Share</button>
+  </form>
+  {% endif %}
+</div>
+
+<div class="row-actions" style="margin-top:20px;">
+  <form method="post" action="{{ url_for('tracked_action', kind=kind, item_id=item.id, action='restore' if item.archived else 'archive') }}">
+    <button class="btn btn-secondary btn-sm" type="submit">{{ 'Restore' if item.archived else 'Archive' }}</button>
+  </form>
+  {% if is_owner %}
+  <form method="post" action="{{ url_for('tracked_action', kind=kind, item_id=item.id, action='delete') }}" onsubmit="return confirm('Delete this permanently, with its history and contacts? This cannot be undone.');">
+    <button class="btn btn-danger btn-sm" type="submit">Delete</button>
+  </form>
+  {% endif %}
+</div>

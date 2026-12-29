@@ -29,7 +29,8 @@
     <td><span class="badge {{ 'badge-good' if l.status in ['shortlisted','selected'] else ('badge-brand' if l.status == 'evaluating' else 'badge-neutral') }}">{{ l.status|capitalize }}</span></td>
     <td>{% set outreach_badge = buyer_outreach_badge(l, 'buyer_') %}{% if outreach_badge %}<span class="badge {{ outreach_badge.css_class }}">{{ outreach_badge.label }}</span>{% endif %}</td>
     <td>{{ l.created_at|fmt_time }}</td>
-    <td>
+    <td class="row-actions">
+      <a class="btn btn-secondary btn-sm" href="{{ url_for('seller_deals', lead=l.buyer_user_id) }}">Add to Deals</a>
       {% if is_editor %}
       <form method="post" action="{{ url_for('seller_leads_sync', lead_user_id=l.buyer_user_id) }}">
         <button class="btn btn-secondary btn-sm" type="submit">Sync to Salesforce</button>

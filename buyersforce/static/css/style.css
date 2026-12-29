@@ -374,7 +374,7 @@ label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; c
    cautionary phrase in a <span> when it's part of a longer sentence. */
 .warning-text { color: var(--critical-ink); font-weight: 600; }
 input[type=text], input[type=email], input[type=password], input[type=url],
-input[type=tel], input[type=datetime-local], input[type=number], select, textarea {
+input[type=tel], input[type=date], input[type=datetime-local], input[type=number], select, textarea {
   width: 100%; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--border-strong);
   font-size: 14.5px; font-family: inherit; background: var(--surface-raised); color: var(--ink-primary);
 }
@@ -1468,3 +1468,34 @@ button.mp-section-head:hover { color: var(--ink-primary); }
 .mp-menu button.mp-flag-choice:hover, .mp-flag-popover .mp-flag-choice:hover { background: var(--brand-tint); }
 .mp-menu button.mp-flag-choice.current, .mp-flag-popover .mp-flag-choice.current { font-weight: 800; background: var(--page); }
 .mp-flag-popover { width: 160px; }
+
+/* Manage (buyer) and Deals (seller) */
+.table-scroll { overflow-x: auto; }
+.row-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.row-actions form { margin: 0; }
+.inline-add { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin: 14px 0; }
+.inline-add label { flex: 1; min-width: 220px; }
+.term-row { border-bottom: 1px solid var(--gridline); padding: 10px 0; margin-bottom: 8px; }
+.term-row summary { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; cursor: pointer; }
+.term-row form { margin-top: 12px; }
+summary.btn { display: inline-flex; }
+a.stat-tile { display: block; }
+.stage-filter { margin-bottom: 12px; }
+.stage-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin-bottom: 26px; }
+.stage-tile { background: var(--surface-raised); border: 1px solid var(--gridline); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; }
+.stage-tile strong { font-size: 20px; }
+.stage-tile span { font-size: 12.5px; color: var(--ink-muted); }
+.table td.row-actions { display: table-cell; white-space: nowrap; }
+td.row-actions > * { display: inline-block; vertical-align: middle; margin-right: 4px; }
+/* One more menu item than before: tighten the header so Account and Sign
+   out stay on screen. */
+.topbar-inner { gap: 16px; }
+.main-nav { align-items: center; gap: 2px; }
+.main-nav a { padding-left: 9px; padding-right: 9px; }
+.user-menu { gap: 8px; }
+@media (max-width: 1200px) {
+  .user-meta { display: none; }
+  .topbar-inner { gap: 10px; padding-left: 14px; padding-right: 14px; }
+  .main-nav a { padding-left: 6px; padding-right: 6px; font-size: 13.5px; }
+  .user-menu { gap: 4px; }
+}

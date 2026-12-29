@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Manage{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <span class="eyebrow">Vendors under contract</span>
+    <h1>Manage</h1>
+    <p class="lede">Renewal dates, pricing history and sales contacts. Private to you unless you share a vendor.</p>
+  </div>
+</div>
+
+<details class="card" style="margin-bottom:18px;" {{ 'open' if show_add }}>
+  <summary class="btn btn-primary btn-sm">+ Add vendor</summary>
+  <form method="post" action="{{ url_for('buyer_manage') }}" style="margin-top:14px;">
+    <div class="form-row">
+      <div class="field"><label>Vendor</label>
+        <input type="text" name="vendor_name" list="vendorNames" required value="{{ prefill }}" placeholder="Start typing, or enter any name" autocomplete="off">
+        <datalist id="vendorNames">{% for n in vendor_names %}<option value="{{ n }}">{% endfor %}</datalist>
+      </div>
+      <div class="field"><label>Product or service</label><input type="text" name="product"></div>
+    </div>
+    <div class="form-row">
+      <div class="field"><label>Contract start date</label><input type="date" name="start_date" required></div>
+      <div class="field"><label>Expiration date</label><input type="date" name="end_date" required></div>
+      <div class="field"><label>Price for this term ($)</label><input type="text" name="price" inputmode="decimal"></div>
+    </div>
+    {% set record = none %}
+    {% include "buyer/_manage_fields.html" %}
+    <button class="btn btn-primary" type="submit">Save vendor</button>
+  </form>
+</details>
+
+<div class="row-actions" style="margin-bottom:12px;">
+  <a class="btn btn-sm {{ 'btn-ghost' if archived else 'btn-secondary' }}" href="{{ url_for('buyer_manage') }}">Current</a>
+  <a class="btn btn-sm {{ 'btn-secondary' if archived else 'btn-ghost' }}" href="{{ url_for('buyer_manage', view='archived') }}">Archived</a>
+</div>
+
+{% if records %}
+<div class="card table-scroll">
+<table class="table">
+  <tr><th>Vendor</th><th>Current price</th><th>Term start</th><th>Expires</th><th>Renewal</th><th>Sales rep</th><th></th></tr>
+  {% for r in records %}
+  <tr>
+    <td><a href="{{ url_for('buyer_manage_record', item_id=r.id) }}"><strong>{{ r.vendor_name }}</strong></a>{% if r.product %}<br><span class="hint">{{ r.product }}</span>{% endif %}</td>
+    <td>{{ r.current.price|money if r.current else '—' }}</td>
+    <td>{{ r.current.start_date|day if r.current else '—' }}</td>
+    <td>{{ r.expires|day }}</td>
+    <td>{% include "buyer/_renewal_badge.html" %}</td>
+    <td>{{ r.rep.name if r.rep else '—' }}</td>
+    <td class="row-actions">
+      {% if r.rep and r.rep.thread_url %}<a class="btn btn-secondary btn-sm" href="{{ r.rep.thread_url }}">Open conversation</a>
+      {% elif r.rep and r.rep.message_url %}<a class="btn btn-secondary btn-sm" href="{{ r.rep.message_url }}">Message</a>{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+</div>
+{% else %}
+<div class="card empty-state"><div class="icon">📄</div>{{ 'Nothing archived.' if archived else 'No vendors yet. Add the ones you have under contract.' }}</div>
+{% endif %}
+{% endblock %}

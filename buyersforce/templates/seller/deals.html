@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Deals{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <span class="eyebrow">Sales pipeline</span>
+    <h1>Deals</h1>
+    <p class="lede">Customers you're working with. Private to you unless you share a deal.</p>
+  </div>
+</div>
+
+<details class="card" style="margin-bottom:18px;" {{ 'open' if show_add }}>
+  <summary class="btn btn-primary btn-sm">+ Add deal</summary>
+  <form method="post" action="{{ url_for('seller_deals') }}" style="margin-top:14px;">
+    {% set deal = none %}
+    {% include "seller/_deal_fields.html" %}
+    {% if buyers %}
+    <div class="field"><label>Customer contact on BuyersForce (optional)</label>
+      <select name="contact_user_id">
+        <option value="">None</option>
+        {% for b in buyers %}<option value="{{ b.id }}" {{ 'selected' if lead and lead.id == b.id }}>{{ b.name }} — {{ b.company }}</option>{% endfor %}
+      </select>
+    </div>
+    {% endif %}
+    <button class="btn btn-primary" type="submit">Save deal</button>
+  </form>
+</details>
+
+<div class="row-actions stage-filter">
+  <a class="btn btn-sm {{ 'btn-secondary' if not stage and not archived else 'btn-ghost' }}" href="{{ url_for('seller_deals') }}">All</a>
+  {% if not archived %}{% for s in stages %}
+  <a class="btn btn-sm {{ 'btn-secondary' if stage == s else 'btn-ghost' }}" href="{{ url_for('seller_deals', stage=s) }}">{{ s }} ({{ counts[s] }})</a>
+  {% endfor %}{% endif %}
+  <a class="btn btn-sm {{ 'btn-secondary' if archived else 'btn-ghost' }}" href="{{ url_for('seller_deals', view='archived') }}">Archived</a>
+</div>
+
+{% if deals %}
+<div class="card table-scroll">
+<table class="table">
+  <tr><th>Customer</th><th>Deal size</th><th>Stage</th><th>Close date</th><th>Key contact</th><th></th></tr>
+  {% for d in deals %}
+  <tr>
+    <td><a href="{{ url_for('seller_deal', item_id=d.id) }}"><strong>{{ d.customer_company }}</strong></a>{% if d.name != d.customer_company %}<br><span class="hint">{{ d.name }}</span>{% endif %}</td>
+    <td>{{ d.value|money }}</td>
+    <td><span class="badge {{ 'badge-good' if d.stage == 'Close' else 'badge-brand' }}">{{ d.stage }}</span></td>
+    <td>{{ d.close_date|day }}</td>
+    <td>{{ d.contact.name if d.contact else '—' }}</td>
+    <td class="row-actions">
+      {% if d.contact and d.contact.thread_url %}<a class="btn btn-secondary btn-sm" href="{{ d.contact.thread_url }}">Open conversation</a>
+      {% elif d.contact and d.contact.message_url %}<a class="btn btn-secondary btn-sm" href="{{ d.contact.message_url }}">Message</a>{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+  <tr><td><strong>Total</strong></td><td><strong>{{ total|money }}</strong></td><td colspan="4"></td></tr>
+</table>
+</div>
+{% else %}
+<div class="card empty-state"><div class="icon">💼</div>{{ 'Nothing archived.' if archived else ('No deals in this stage.' if stage else 'No deals yet.') }}</div>
+{% endif %}
+{% endblock %}

@@ -32,6 +32,23 @@
   <div class="stat-tile"><div class="stat-value">{{ counts.meetings }}</div><div class="stat-label">Meetings scheduled</div></div>
 </div>
 
+{% set contracts = buyer_contract_summary() %}
+<div class="section-title"><h2>Vendor contracts</h2><a href="{{ url_for('buyer_manage') }}" class="btn btn-ghost btn-sm">Manage</a></div>
+<div class="stat-row">
+  <a class="stat-tile" href="{{ url_for('buyer_manage') }}"><div class="stat-value">{{ contracts.current }}</div><div class="stat-label">Current vendors</div></a>
+  <a class="stat-tile" href="{{ url_for('buyer_manage') }}"><div class="stat-value">{{ contracts.alerts|length }}</div><div class="stat-label">Renewal alerts</div></a>
+</div>
+{% if contracts.alerts %}
+<div class="card" style="padding:8px 22px; margin-bottom:26px;">
+  {% for r in contracts.alerts %}
+  <div class="mock-row">
+    <span><a href="{{ url_for('buyer_manage_record', item_id=r.id) }}"><strong>{{ r.vendor_name }}</strong></a> <span class="hint">· expires {{ r.expires|day }}</span></span>
+    {% include "buyer/_renewal_badge.html" %}
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
 <div class="grid grid-2" style="align-items:start;">
   <div>
     <div class="section-title"><h2>Your pipeline</h2><a href="{{ url_for('buyer_discover') }}" class="btn btn-ghost btn-sm">View all</a></div>

@@ -1366,3 +1366,12 @@ Known rough edges worth remembering, not yet fixed:
   The sidebar keeps its scroll position across page loads (`mpListScroll`).
   Sidebar sections (Favorites, Internal, External) collapse; the choice is
   remembered per device, and search or the category filter opens them all.
+
+- **Manage (buyer) and Deals (seller) pages (2026-12-29).** Code is in
+  `tracking.py` (registered from app.py). Buyer Manage: vendors under
+  contract, term/price history, renewal reminder (in-app only, no email),
+  sales contacts. Seller Deals: size, stage (7 standard plus typed-in ones),
+  close date, key contacts. Each record is private to whoever added it plus
+  same-domain, same-role coworkers they share it with. "Active deals" =
+  any unarchived deal not in the "Close" stage. Seller contact picker only
+  offers buyers who have engaged with the company.

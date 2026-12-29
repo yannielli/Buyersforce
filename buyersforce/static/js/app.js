@@ -782,3 +782,11 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 });
+
+// "Choose number of days" shows its number box (Manage page reminders).
+document.querySelectorAll("select[data-reveal]").forEach(function (select) {
+  select.addEventListener("change", function () {
+    var box = select.closest(".form-row").querySelector("[data-revealed]");
+    if (box) box.hidden = select.value !== select.dataset.reveal;
+  });
+});

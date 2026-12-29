@@ -10,10 +10,21 @@
 </div>
 
 <div class="stat-row">
-  <div class="stat-tile"><div class="stat-value">{{ counts.leads }}</div><div class="stat-label">Engaged buyers</div></div>
+  <div class="stat-tile"><div class="stat-value">{{ counts.leads }}</div><div class="stat-label">Total leads</div></div>
   <div class="stat-tile"><div class="stat-value">{{ counts.messages }}</div><div class="stat-label">Buyer messages</div></div>
   <div class="stat-tile"><div class="stat-value">{{ counts.meetings }}</div><div class="stat-label">Meeting requests</div></div>
   <div class="stat-tile"><div class="stat-value">{{ counts.listings }}</div><div class="stat-label">Product listings live</div></div>
+</div>
+
+{% set pipeline = seller_pipeline_summary() %}
+<div class="section-title"><h2>Sales pipeline</h2><a href="{{ url_for('seller_deals') }}" class="btn btn-ghost btn-sm">Deals</a></div>
+<div class="stat-row" style="margin-bottom:14px;">
+  <a class="stat-tile" href="{{ url_for('seller_deals') }}"><div class="stat-value">{{ pipeline.active }}</div><div class="stat-label">Active deals</div></a>
+</div>
+<div class="stage-tiles">
+  {% for name, n in pipeline.stages %}
+  <a class="stage-tile" href="{{ url_for('seller_deals', stage=name) }}"><strong>{{ n }}</strong><span>{{ name }}</span></a>
+  {% endfor %}
 </div>
 
 <div class="grid grid-2" style="align-items:start;">

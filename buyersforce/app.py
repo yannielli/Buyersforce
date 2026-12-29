@@ -1,4 +1,5 @@
 import os
+import sys
 import re
 import io
 import base64
@@ -19,6 +20,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.exceptions import HTTPException
 
 import db as dbm
+import tracking
 import emailer
 import ai_assistant
 
@@ -10002,6 +10004,8 @@ def seller_partners():
     )
     return render_template("seller/partners.html", vendor=vendor, partners=partners)
 
+
+tracking.register(app, sys.modules[__name__])
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5055, debug=True)

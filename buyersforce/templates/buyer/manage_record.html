@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}{{ record.vendor_name }}{% endblock %}
+{% block content %}
+<p><a class="btn btn-ghost btn-sm" href="{{ url_for('buyer_manage') }}">← All vendors under contract</a></p>
+<div class="page-header">
+  <div>
+    <span class="eyebrow">{{ record.product or 'Vendor contract' }}</span>
+    <h1>{{ record.vendor_name }}</h1>
+    <p class="lede">{% if record.expires %}Expires {{ record.expires|day }}{% endif %}{% if record.archived %} · Archived{% endif %}</p>
+  </div>
+  <div>{% set r = record %}{% include "buyer/_renewal_badge.html" %}
+    {% if record.vendor_id %}<a class="btn btn-secondary btn-sm" href="{{ url_for('buyer_vendor', vendor_id=record.vendor_id) }}">Vendor profile</a>{% endif %}
+  </div>
+</div>
+
+<div class="section-title"><h2>Terms and pricing history</h2></div>
+<div class="card">
+  {% for t in record.terms %}
+  <details class="term-row">
+    <summary>
+      <strong>{{ t.start_date|day }} – {{ t.end_date|day }}</strong>
+      <span>{{ t.price|money }}</span>
+      {% if record.current and t.id == record.current.id %}<span class="badge badge-good">Current term</span>
+      {% elif record.current and t.start_date > record.current.start_date %}<span class="badge badge-brand">Upcoming</span>
+      {% else %}<span class="badge badge-neutral">Past</span>{% endif %}
+      <span class="hint">{{ t.notes }}</span>
+      <span class="hint">Edit</span>
+    </summary>
+    <form method="post" action="{{ url_for('buyer_manage_term', item_id=record.id) }}">
+      <input type="hidden" name="term_id" value="{{ t.id }}">
+      <div class="form-row">
+        <div class="field"><label>Start date</label><input type="date" name="start_date" required value="{{ t.start_date }}"></div>
+        <div class="field"><label>Expiration date</label><input type="date" name="end_date" required value="{{ t.end_date }}"></div>
+        <div class="field"><label>Price ($)</label><input type="text" name="price" inputmode="decimal" value="{{ t.price if t.price is not none else '' }}"></div>
+      </div>
+      <div class="field"><label>Term notes</label><input type="text" name="term_notes" value="{{ t.notes }}"></div>
+      <button class="btn btn-secondary btn-sm" type="submit">Save term</button>
+      {% if record.terms|length > 1 %}<button class="btn btn-ghost btn-sm" type="submit" name="delete" value="1" formnovalidate onclick="return confirm('Delete this term from the history?');">Delete term</button>{% endif %}
+    </form>
+  </details>
+  {% endfor %}
+  <details>
+    <summary class="btn btn-primary btn-sm">+ Add a new term</summary>
+    <form method="post" action="{{ url_for('buyer_manage_term', item_id=record.id) }}" style="margin-top:12px;">
+      <div class="form-row">
+        <div class="field"><label>Start date</label><input type="date" name="start_date" required></div>
+        <div class="field"><label>Expiration date</label><input type="date" name="end_date" required></div>
+        <div class="field"><label>Price ($)</label><input type="text" name="price" inputmode="decimal"></div>
+      </div>
+      <div class="field"><label>Term notes</label><input type="text" name="term_notes"></div>
+      <button class="btn btn-secondary btn-sm" type="submit">Add term</button>
+    </form>
+  </details>
+</div>
+
+{% include "_tracked_people.html" %}
+
+<div class="section-title" style="margin-top:26px;"><h2>Details</h2></div>
+<form class="card" method="post" action="{{ url_for('buyer_manage_record', item_id=record.id) }}">
+  <div class="form-row">
+    <div class="field"><label>Vendor</label><input type="text" name="vendor_name" required value="{{ record.vendor_name }}"></div>
+    <div class="field"><label>Product or service</label><input type="text" name="product" value="{{ record.product }}"></div>
+  </div>
+  {% include "buyer/_manage_fields.html" %}
+  <button class="btn btn-secondary btn-sm" type="submit">Save details</button>
+</form>
+{% endblock %}

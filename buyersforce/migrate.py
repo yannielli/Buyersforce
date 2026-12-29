@@ -115,6 +115,7 @@ def run_migrations():
             _add_message_organizer_tables_2026_12_28(cur)
             _add_participant_history_start_2026_12_28(cur)
             _add_flag_color_2026_12_28(cur)
+            _add_vendor_and_deal_tracking_2026_12_29(cur)
     finally:
         con.close()
 
@@ -166,6 +167,55 @@ def _add_message_organizer_tables_2026_12_28(cur):
 )
         """
     )
+
+
+def _add_vendor_and_deal_tracking_2026_12_29(cur):
+    """Buyer "Manage" (vendor contracts) and seller "Deals"."""
+    cur.execute(
+        "CREATE TABLE IF NOT EXISTS vendor_records ("
+        "id SERIAL PRIMARY KEY, "
+        "owner_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
+        "vendor_id INTEGER REFERENCES vendors(id) ON DELETE SET NULL, "
+        "vendor_name TEXT NOT NULL, product TEXT NOT NULL DEFAULT '', "
+        "reminder_days INTEGER NOT NULL DEFAULT 90, notes TEXT NOT NULL DEFAULT '', "
+        "archived INTEGER NOT NULL DEFAULT 0, "
+        "created_at TEXT NOT NULL DEFAULT (to_char(now(), 'YYYY-MM-DD HH24:MI:SS')))"
+    )
+    cur.execute(
+        "CREATE TABLE IF NOT EXISTS vendor_terms ("
+        "id SERIAL PRIMARY KEY, "
+        "record_id INTEGER NOT NULL REFERENCES vendor_records(id) ON DELETE CASCADE, "
+        "start_date TEXT NOT NULL, end_date TEXT NOT NULL, price NUMERIC(14,2), "
+        "notes TEXT NOT NULL DEFAULT '', "
+        "created_at TEXT NOT NULL DEFAULT (to_char(now(), 'YYYY-MM-DD HH24:MI:SS')))"
+    )
+    cur.execute(
+        "CREATE TABLE IF NOT EXISTS deals ("
+        "id SERIAL PRIMARY KEY, "
+        "owner_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
+        "name TEXT NOT NULL, customer_company TEXT NOT NULL, value NUMERIC(14,2), "
+        "stage TEXT NOT NULL DEFAULT 'Lead', close_date TEXT, notes TEXT NOT NULL DEFAULT '', "
+        "archived INTEGER NOT NULL DEFAULT 0, "
+        "created_at TEXT NOT NULL DEFAULT (to_char(now(), 'YYYY-MM-DD HH24:MI:SS')))"
+    )
+    cur.execute(
+        "CREATE TABLE IF NOT EXISTS tracked_contacts ("
+        "id SERIAL PRIMARY KEY, "
+        "record_id INTEGER REFERENCES vendor_records(id) ON DELETE CASCADE, "
+        "deal_id INTEGER REFERENCES deals(id) ON DELETE CASCADE, "
+        "side TEXT NOT NULL DEFAULT 'theirs' CHECK (side IN ('theirs','ours')), "
+        "user_id INTEGER REFERENCES users(id) ON DELETE CASCADE, "
+        "name TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', "
+        "phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '')"
+    )
+    for table, parent, column in (("vendor_record_shares", "vendor_records", "record_id"),
+                                  ("deal_shares", "deals", "deal_id")):
+        cur.execute(
+            f"CREATE TABLE IF NOT EXISTS {table} ("
+            f"{column} INTEGER NOT NULL REFERENCES {parent}(id) ON DELETE CASCADE, "
+            "user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
+            f"PRIMARY KEY ({column}, user_id))"
+        )
 
 
 def _add_flag_color_2026_12_28(cur):
