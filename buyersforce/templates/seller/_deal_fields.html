@@ -5,7 +5,7 @@
       <option value="">Choose a connected company…</option>
       {% for c in companies %}<option value="{{ c }}" {{ 'selected' if c|lower == chosen|trim|lower }}>{{ c }}</option>{% endfor %}
     </select>
-    <div class="hint">Only companies with a buyer who has connected with you. Don't see one? A buyer there has to invite you, message you or request a meeting.</div>
+    <div class="hint">Only companies with a buyer who has connected with you. Don't see one? A buyer there has to invite you to an evaluation, message you or request a meeting.</div>
   </div>
   <div class="field"><label>Deal name (optional)</label><input type="text" name="name" value="{{ deal.name if deal else '' }}" placeholder="e.g. Platform rollout"></div>
 </div>

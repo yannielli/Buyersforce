@@ -35,6 +35,7 @@ DROP TABLE IF EXISTS vendor_technology_categories CASCADE;
 DROP TABLE IF EXISTS vendor_announcements CASCADE;
 DROP TABLE IF EXISTS vendor_awards CASCADE;
 DROP TABLE IF EXISTS vendor_claim_requests CASCADE;
+DROP TABLE IF EXISTS lead_acceptances CASCADE;
 DROP TABLE IF EXISTS vendor_connections CASCADE;
 DROP TABLE IF EXISTS vendor_record_shares CASCADE;
 DROP TABLE IF EXISTS deal_shares CASCADE;
@@ -995,3 +996,5 @@ CREATE TABLE deal_shares (deal_id INTEGER NOT NULL REFERENCES deals(id) ON DELET
 
 -- A buyer's "Invite to connect": lets that vendor's sellers see the buyer.
 CREATE TABLE vendor_connections (buyer_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, vendor_id INTEGER NOT NULL REFERENCES vendors(id) ON DELETE CASCADE, created_at TEXT NOT NULL DEFAULT (to_char(now(), 'YYYY-MM-DD HH24:MI:SS')), PRIMARY KEY (buyer_user_id, vendor_id));
+ALTER TABLE vendor_connections ADD COLUMN note TEXT NOT NULL DEFAULT '';
+CREATE TABLE lead_acceptances (buyer_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, vendor_id INTEGER NOT NULL REFERENCES vendors(id) ON DELETE CASCADE, accepted_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, deal_id INTEGER NOT NULL REFERENCES deals(id) ON DELETE CASCADE, PRIMARY KEY (buyer_user_id, vendor_id));

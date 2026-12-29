@@ -22,22 +22,45 @@
 </div>
 
 {% set link = vendor_connection(vendor) %}
-{% if link.can_invite %}
 <div class="card" style="margin-bottom:18px;">
-  <div class="row-actions" style="justify-content:space-between;">
-    <span>{% if link.invited %}✅ <strong>You've invited {{ vendor.company_name }} to connect.</strong> Their team can see your name and add you to their deals.
-      {% else %}🔒 <strong>{{ vendor.company_name }} can't see your name unless you let them.</strong> Inviting them, messaging them or requesting a meeting connects you.{% endif %}</span>
+  {% if link.invited %}
+  <div class="row-actions" style="justify-content:space-between; margin-bottom:12px;">
+    <span>✅ <strong>You've invited {{ vendor.company_name }} to an evaluation.</strong> Their team can see your name, company, title, email and phone.{% if link.note %}<br><span class="hint">Your message: {{ link.note }}</span>{% endif %}</span>
     <form method="post" action="{{ url_for('buyer_vendor_connect', vendor_id=vendor.id) }}">
-      {% if link.invited %}<input type="hidden" name="withdraw" value="1"><button class="btn btn-ghost btn-sm" type="submit">Withdraw invite</button>
-      {% else %}<button class="btn btn-primary btn-sm" type="submit">Invite to connect</button>{% endif %}
+      <input type="hidden" name="withdraw" value="1"><button class="btn btn-ghost btn-sm" type="submit">Withdraw invitation</button>
     </form>
   </div>
+  {% endif %}
+  <div class="row-actions" style="align-items:flex-start;">
+    <details class="outreach">
+      <summary class="btn btn-secondary">✉️ Message vendor</summary>
+      <form method="post" action="{{ url_for('buyer_message_vendor', vendor_id=vendor.id) }}" enctype="multipart/form-data">
+        <div class="field"><label>Your message</label><textarea name="body" rows="3" required></textarea></div>
+        {% if link.has_account %}
+        <div class="field"><label>Attach a file <span class="hint">(optional, up to 10MB)</span></label><input type="file" name="attachment"></div>
+        {% else %}
+        {% include "buyer/_vendor_email_field.html" %}
+        {% endif %}
+        <button class="btn btn-primary btn-sm" type="submit">Send message</button>
+      </form>
+    </details>
+    {% if not link.invited %}
+    <details class="outreach">
+      <summary class="btn btn-primary">Invite vendor to evaluation</summary>
+      <form method="post" action="{{ url_for('buyer_vendor_connect', vendor_id=vendor.id) }}">
+        <p class="hint">Starts a sales lead with {{ vendor.company_name }} and shares your name, company, title, email and phone with them.</p>
+        <div class="field"><label>Your message (optional)</label><textarea name="note" rows="3" maxlength="1000" placeholder="We'd like {{ vendor.company_name }} to take part in an evaluation for consideration as a vendor."></textarea></div>
+        {% if not link.has_account %}{% include "buyer/_vendor_email_field.html" %}{% endif %}
+        <button class="btn btn-primary btn-sm" type="submit">Send invitation</button>
+      </form>
+    </details>
+    {% endif %}
+  </div>
 </div>
-{% endif %}
 
 {% if not is_claimed %}
 <div class="card" style="margin-bottom:18px; background:var(--brand-tint);">
-  <p class="hint" style="margin:0;">ℹ️ This is an admin-curated listing — no one from {{ vendor.company_name }} has claimed it on BuyersForce yet, so direct messaging and meeting requests aren't available here. Use the contact info below to reach them directly.</p>
+  <p class="hint" style="margin:0;">ℹ️ This is an admin-curated listing — no one from {{ vendor.company_name }} has claimed it on BuyersForce yet, so meeting requests aren't available here. You can still message or invite them above.</p>
 </div>
 {% endif %}
 
@@ -141,18 +164,6 @@
       </form>
 
       {% if is_claimed %}
-      <details style="margin-bottom:10px;">
-        <summary class="btn btn-secondary btn-block" style="list-style:none; cursor:pointer;">✉️ Message vendor</summary>
-        <form method="post" action="{{ url_for('buyer_message_vendor', vendor_id=vendor.id) }}" enctype="multipart/form-data" style="margin-top:10px;">
-          <textarea name="body" placeholder="Ask a question — the vendor can only reply once you send the first message."></textarea>
-          <div class="field" style="margin-top:8px;">
-            <label>Attach a file <span class="hint">(optional, up to 10MB)</span></label>
-            <input type="file" name="attachment">
-          </div>
-          <button class="btn btn-primary btn-block" type="submit" style="margin-top:8px;">Send</button>
-        </form>
-      </details>
-
       <details>
         <summary class="btn btn-secondary btn-block" style="list-style:none; cursor:pointer;">🗓️ Request a meeting</summary>
         <form method="post" action="{{ url_for('buyer_request_meeting', vendor_id=vendor.id) }}" style="margin-top:10px;">
@@ -167,8 +178,6 @@
           <button class="btn btn-primary btn-block" type="submit">Request meeting</button>
         </form>
       </details>
-      {% else %}
-      <div class="btn btn-secondary btn-block" style="opacity:0.6; cursor:default; text-align:center;" title="Available once this vendor claims their listing">✉️ Message vendor (unclaimed)</div>
       {% endif %}
     </div>
     <div class="privacy-note" style="margin-top:14px;">🔒 {{ vendor.company_name }} can't see this profile visit or message you first — you're always the one who initiates.</div>

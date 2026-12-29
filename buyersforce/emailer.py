@@ -154,6 +154,28 @@ def send_message_notification(to_email, sender, body, signup_url):
     return send_email(to_email, subject, text, reply_to=sender["email"], html=html)
 
 
+def send_vendor_invite(to_email, sender, vendor_name, message, signup_url, invitation):
+    """A buyer reaching a vendor that has no BuyersForce account yet: an
+    evaluation invitation, or just a message. Replies go to the buyer."""
+    if invitation:
+        subject = f"{sender['name']} at {sender['company']} invites {vendor_name} to an evaluation"
+        opening = (f"{sender['name']} ({sender['company']}) would like {vendor_name} to take part in "
+                   f"a technology evaluation, for consideration as a vendor.")
+    else:
+        subject = f"{sender['name']} at {sender['company']} sent {vendor_name} a message"
+        opening = f"{sender['name']} ({sender['company']}) sent {vendor_name} a message through BuyersForce."
+    note = (f"BuyersForce is an invite-only platform connecting technology buyers and vendors. "
+            f"Join to respond there: request access using the company name \"{vendor_name}\". "
+            f"You can also just reply to this email to reach {sender['name']}.")
+    text = f"{opening}\n\n\"{message}\"\n\n{note}\n\nRequest access: {signup_url}"
+    html = (f"<p>{html_lib.escape(opening)}</p>"
+            f"<blockquote style=\"margin:0 0 16px; padding:8px 12px; border-left:3px solid #ccc;\">"
+            f"{html_lib.escape(message)}</blockquote>"
+            f"<p style=\"color:teal;\">{html_lib.escape(note)}</p>"
+            f"<p><a href=\"{html_lib.escape(signup_url)}\">Request access</a></p>")
+    return send_email(to_email, subject, text, reply_to=sender["email"], html=html)
+
+
 def send_evaluation_share(to_email, sender, project_name, note, file_bytes, filename, content_type):
     """Notifies someone who isn't a BuyersForce member yet that a buyer
     shared an evaluation snapshot with them -- mirrors

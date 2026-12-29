@@ -115,7 +115,7 @@ def register(app, core):
         thread = None
         if other and {g.user["role"], other["role"]} == {"buyer", "seller"}:
             buyer, seller = (g.user, other) if g.user["role"] == "buyer" else (other, g.user)
-            vendor = core.seller_vendor(seller)
+            vendor = core.seller_company_vendor(seller)
             if vendor:
                 thread = dbm.query(
                     "SELECT id FROM threads WHERE type='vendor' AND buyer_user_id=? AND vendor_id=?",
@@ -162,7 +162,7 @@ def register(app, core):
             elif lookup and not core._can_message(g.user, lookup):
                 blocked_reason = "Can't be messaged"
             elif (lookup and g.user["role"] == "seller" and lookup["role"] == "buyer"
-                  and not core.seller_vendor(g.user)):
+                  and not core.seller_vendor(g.user) and not existing_thread(other=lookup)):
                 blocked_reason = "Only your company's listing admin can message buyers"
             else:
                 thread_id = existing_thread(other=lookup or None, email=c["email"])
@@ -313,29 +313,82 @@ def register(app, core):
         return redirect(back)
 
     def buyer_vendor_connect(vendor_id):
-        if not dbm.query("SELECT 1 FROM vendors WHERE id=?", (vendor_id,), one=True):
+        """"Invite vendor to evaluation": the one thing that makes a lead."""
+        vendor = dbm.query("SELECT * FROM vendors WHERE id=?", (vendor_id,), one=True)
+        if not vendor:
             abort(404)
+        back = redirect(url_for("buyer_vendor", vendor_id=vendor_id))
+        key = (g.user["id"], vendor_id)
         if request.form.get("withdraw"):
-            dbm.execute("DELETE FROM vendor_connections WHERE buyer_user_id=? AND vendor_id=?",
-                        (g.user["id"], vendor_id))
-            flash("Invite withdrawn. If you've messaged or met with them they can still see you; "
-                  "use Account > Blocked vendors to cut that off.", "success")
-        else:
-            dbm.execute("INSERT INTO vendor_connections (buyer_user_id, vendor_id) VALUES (?, ?) "
-                        "ON CONFLICT DO NOTHING RETURNING vendor_id", (g.user["id"], vendor_id))
-            flash("Invite sent. Their team can now see your name.", "success")
-        return redirect(url_for("buyer_vendor", vendor_id=vendor_id))
+            dbm.execute("DELETE FROM vendor_connections WHERE buyer_user_id=? AND vendor_id=?", key)
+            dbm.execute("DELETE FROM lead_acceptances WHERE buyer_user_id=? AND vendor_id=?", key)
+            flash("Invitation withdrawn. If you've messaged or met with them they can still see your "
+                  "name; use Account > Blocked vendors to cut that off.", "success")
+            return back
+        has_account = core.vendor_has_account(vendor)
+        email = field("vendor_email").lower()
+        if not has_account and "@" not in email:
+            flash(f"Enter an email address for someone at {vendor['company_name']}.", "error")
+            return back
+        note = field("note", 1000)
+        added = dbm.execute(
+            "INSERT INTO vendor_connections (buyer_user_id, vendor_id, note) VALUES (?, ?, ?) "
+            "ON CONFLICT DO NOTHING RETURNING vendor_id", (*key, note))
+        if not added:
+            flash("You've already invited them.", "error")
+            return back
+        thread = core.vendor_thread_for_outreach(g.user["id"], vendor)
+        message = note or (f"We'd like {vendor['company_name']} to take part in an evaluation "
+                           "for consideration as a vendor.")
+        core._insert_thread_message(thread["id"], g.user["id"], f"{core.INVITATION_PREFIX} {message}", None)
+        core.log_activity(g.user["id"], f"invited {vendor['company_name']} to an evaluation")
+        flash(f"Invitation sent. {vendor['company_name']} can see your contact details.", "success")
+        if not has_account:
+            core._email_vendor(email, vendor, message, invitation=True)
+        return back
 
     app.add_url_rule("/app/buyer/vendor/<int:vendor_id>/connect", "buyer_vendor_connect",
                      core.role_required("buyer")(buyer_vendor_connect), methods=("POST",))
 
+    app.extensions["my_deal_ids"] = lambda user: {d["id"] for d in visible("deal", user)}
+
+    def accept_lead(buyer_id):
+        """Turn a buyer's reach-out into a deal in the Lead stage."""
+        vendor = core.seller_company_vendor(g.user)
+        lead = next((l for l in core.seller_lead_list(g.user) if l["id"] == buyer_id), None)
+        if not vendor or not lead:
+            abort(404)
+        if lead["accepted"]:
+            flash(f"{lead['accepted']['accepted_by_name']} already accepted this lead.", "error")
+            return redirect(url_for("seller_leads"))
+        deal_id = dbm.execute(
+            "INSERT INTO deals (owner_user_id, name, customer_company, stage, notes) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (g.user["id"], f"New opportunity: {lead['name']}", lead["company"], DEAL_STAGES[0], lead["note"]),
+        )
+        add_person("deal", load("deal", deal_id), buyer_id)
+        thread = core.get_or_create_vendor_thread(buyer_id, vendor["id"])
+        dbm.execute("INSERT INTO thread_participants (thread_id, user_id) VALUES (?, ?) "
+                    "ON CONFLICT DO NOTHING RETURNING user_id", (thread["id"], g.user["id"]))
+        dbm.execute(
+            "INSERT INTO lead_acceptances (buyer_user_id, vendor_id, accepted_by, deal_id) "
+            "VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING deal_id",
+            (buyer_id, vendor["id"], g.user["id"], deal_id),
+        )
+        flash("Lead accepted. It's now a deal in your pipeline.", "success")
+        return redirect(url_for("seller_deal", item_id=deal_id))
+
+    app.add_url_rule("/app/seller/leads/<int:buyer_id>/accept", "accept_lead",
+                     core.role_required("seller")(accept_lead), methods=("POST",))
+
     def vendor_connection(vendor):
+        invite = dbm.query(
+            "SELECT note FROM vendor_connections WHERE buyer_user_id=? AND vendor_id=?",
+            (g.user["id"], vendor["id"]), one=True)
         return {
-            "can_invite": g.user["role"] == "buyer" and bool(
-                vendor["seller_user_id"] or core.company_seller_users(vendor["company_name"])),
-            "invited": bool(dbm.query(
-                "SELECT 1 FROM vendor_connections WHERE buyer_user_id=? AND vendor_id=?",
-                (g.user["id"], vendor["id"]), one=True)),
+            "has_account": core.vendor_has_account(vendor),
+            "invited": bool(invite),
+            "note": invite["note"] if invite else "",
         }
 
     app.jinja_env.globals["vendor_connection"] = vendor_connection

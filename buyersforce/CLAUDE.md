@@ -1380,8 +1380,11 @@ Known rough edges worth remembering, not yet fixed:
   (`vendor_connections`), or the buyer messaged or requested a meeting.
   Shortlisting does not count. Blocks win. Use `connected_buyer_ids()`; it
   covers Deals, message search/compose and "Add people". Existing threads stay
-  open. Leads and "Recent leads" keep a shortlist-only buyer as an unnamed
-  row (`hide_unconnected_leads`).
+  open. **A lead is only "Invite vendor to evaluation"** (Kj, same day):
+  messages, meetings and shortlisting are not leads, though the first two
+  still connect. Leads show company, title, email and phone
+  (`seller_lead_list`); "Accept lead" creates a deal. Vendors with no
+  account get the invite or message by email (`send_vendor_invite`).
 - Also 2026-12-29: header account links live in a profile drop-down; Discover
   brackets and filters the buyer's current (unarchived Manage) vendors;
   add forms take contacts and coworker sharing; coworkers can be emailed an

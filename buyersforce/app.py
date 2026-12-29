@@ -2650,24 +2650,29 @@ def is_message_blocked(buyer_id, seller):
     return row is not None
 
 
+INVITATION_PREFIX = "Invitation to evaluation:"
+
+
 def connected_buyer_ids(seller):
     """Buyers whose names this seller may see: ones who invited the seller's
-    company to connect, sent it a message, or asked it for a meeting. A
-    block always wins."""
+    company to an evaluation, sent it a message, or asked it for a meeting.
+    A block always wins."""
     vendor = seller_company_vendor(seller)
     vendor_id = vendor["id"] if vendor else 0
+    who = (seller["id"], seller["company"])
     rows = dbm.query(
         "SELECT buyer_user_id id FROM vendor_connections WHERE vendor_id=? "
         "UNION SELECT buyer_user_id FROM meetings WHERE vendor_id=? "
         "UNION SELECT m.sender_user_id FROM messages m JOIN threads t ON t.id=m.thread_id "
-        "  WHERE t.type='vendor' AND t.vendor_id=? "
+        "  WHERE t.type='vendor' AND t.vendor_id=? AND m.body NOT LIKE ? "
         "UNION SELECT m.sender_user_id FROM messages m JOIN threads t ON t.id=m.thread_id "
         "  JOIN users s ON s.id IN (t.participant_a_id, t.participant_b_id) "
         "  WHERE t.type='direct' AND s.role='seller' AND (s.id=? OR LOWER(TRIM(s.company))=LOWER(TRIM(?))) "
         "UNION SELECT tm.organizer_user_id FROM thread_meetings tm "
         "  JOIN thread_meeting_attendees a ON a.meeting_id=tm.id JOIN users s ON s.id=a.user_id "
         "  WHERE s.role='seller' AND (s.id=? OR LOWER(TRIM(s.company))=LOWER(TRIM(?)))",
-        (vendor_id, vendor_id, vendor_id, seller["id"], seller["company"], seller["id"], seller["company"]),
+        # the invitation's own message doesn't count, so withdrawing it works
+        (vendor_id, vendor_id, vendor_id, INVITATION_PREFIX + "%", *who, *who),
     )
     ids = [r["id"] for r in rows]
     if not ids:
@@ -2677,17 +2682,46 @@ def connected_buyer_ids(seller):
     return {b["id"] for b in buyers if not is_message_blocked(b["id"], seller)}
 
 
-def hide_unconnected_leads(leads, seller):
-    """A buyer who only shortlisted a vendor stays unnamed to its sellers:
-    the row is kept, the identity is removed before it reaches a page."""
-    connected = connected_buyer_ids(seller)
-    out = []
-    for lead in leads:
-        if lead["buyer_user_id"] not in connected:
-            lead = {**lead, "hidden": True, "buyer_user_id": None, "buyer_name": "🔒 Name hidden",
-                    "buyer_company": "", "buyer_title": "", "buyer_photo": None}
-        out.append(lead)
-    return out
+def seller_lead_list(seller):
+    """The Leads page: buyers who invited this vendor to an evaluation,
+    newest first. Messages and meeting requests alone are not leads."""
+    vendor = seller_company_vendor(seller)
+    if not vendor:
+        return []
+    accepted = {r["buyer_user_id"]: r for r in dbm.query(
+        "SELECT l.*, u.name accepted_by_name FROM lead_acceptances l JOIN users u ON u.id=l.accepted_by "
+        "WHERE l.vendor_id=?", (vendor["id"],))}
+    buyers = dbm.query(
+        "SELECT u.*, c.created_at invited_at, c.note FROM vendor_connections c "
+        "JOIN users u ON u.id=c.buyer_user_id WHERE c.vendor_id=? AND u.role='buyer' "
+        "AND u.account_status='active' ORDER BY c.created_at DESC, u.id DESC", (vendor["id"],))
+    rows = dbm.query("SELECT id, buyer_user_id FROM threads WHERE type='vendor' AND vendor_id=?", (vendor["id"],))
+    if not vendor["seller_user_id"]:
+        # someone who joined after the invitation went out by email
+        invited = {b["id"] for b in buyers}
+        for t in rows:
+            if t["buyer_user_id"] in invited:
+                dbm.execute("INSERT INTO thread_participants (thread_id, user_id) VALUES (?, ?) "
+                            "ON CONFLICT DO NOTHING RETURNING user_id", (t["id"], seller["id"]))
+    visible = visible_thread_ids(seller)
+    threads = {t["buyer_user_id"]: t["id"] for t in rows if t["id"] in visible}
+    return [{**b, "accepted": accepted.get(b["id"]), "thread_id": threads.get(b["id"])}
+            for b in buyers if not is_message_blocked(b["id"], seller)]
+
+
+def vendor_has_account(vendor):
+    return bool(vendor["seller_user_id"] or company_seller_users(vendor["company_name"]))
+
+
+def vendor_thread_for_outreach(buyer_id, vendor):
+    """The buyer's conversation with a vendor. A listing nobody administers
+    yet would hide it from that company's sellers, so add them to it."""
+    thread = get_or_create_vendor_thread(buyer_id, vendor["id"])
+    if not vendor["seller_user_id"]:
+        for seller in company_seller_users(vendor["company_name"]):
+            dbm.execute("INSERT INTO thread_participants (thread_id, user_id) VALUES (?, ?) "
+                        "ON CONFLICT DO NOTHING RETURNING user_id", (thread["id"], seller["id"]))
+    return thread
 
 
 def _can_message(user, candidate):
@@ -6325,27 +6359,40 @@ def buyer_move_to_evaluation():
 @app.route("/app/buyer/vendor/<int:vendor_id>/message", methods=("POST",))
 @role_required("buyer")
 def buyer_message_vendor(vendor_id):
+    """A message to a vendor. Not a lead. If nobody there has a BuyersForce
+    account, it is also emailed to them with an invitation to join."""
     vendor = dbm.query("SELECT * FROM vendors WHERE id=?", (vendor_id,), one=True)
     if not vendor:
         abort(404)
-    if vendor["seller_user_id"] is None:
-        flash(
-            f"{vendor['company_name']} hasn't claimed their BuyersForce listing yet, "
-            "so messaging isn't available for them.",
-            "error",
-        )
-        return redirect(url_for("buyer_vendor", vendor_id=vendor_id))
-    thread = get_or_create_vendor_thread(g.user["id"], vendor_id)
+    back = redirect(url_for("buyer_vendor", vendor_id=vendor_id))
     body = request.form.get("body", "").strip()
     file_storage = request.files.get("attachment")
-    if body or (file_storage and file_storage.filename):
-        error = _insert_thread_message(thread["id"], g.user["id"], body, file_storage)
-        if error:
-            flash(error, "error")
-        else:
-            vendor = dbm.query("SELECT * FROM vendors WHERE id=?", (vendor_id,), one=True)
-            log_activity(g.user["id"], f"messaged {vendor['company_name']}")
+    has_file = bool(file_storage and file_storage.filename)
+    has_account = vendor_has_account(vendor)
+    email = request.form.get("vendor_email", "").strip().lower()
+    if not body and not has_file:
+        flash("Write a message first.", "error")
+        return back
+    if not has_account and "@" not in email:
+        flash(f"Enter an email address for someone at {vendor['company_name']}.", "error")
+        return back
+    thread = vendor_thread_for_outreach(g.user["id"], vendor)
+    error = _insert_thread_message(thread["id"], g.user["id"], body, file_storage)
+    if error:
+        flash(error, "error")
+        return back
+    log_activity(g.user["id"], f"messaged {vendor['company_name']}")
+    if not has_account:
+        _email_vendor(email, vendor, body, invitation=False)
     return redirect(url_for("buyer_thread", thread_id=thread["id"]))
+
+
+def _email_vendor(email, vendor, message, invitation):
+    if emailer.send_vendor_invite(email, g.user, vendor["company_name"], message,
+                                  url_for("signup", _external=True), invitation):
+        flash(f"Emailed {email}, with an invitation to join BuyersForce.", "success")
+    else:
+        flash(f"Saved in BuyersForce, but the email to {email} was not sent.", "error")
 
 
 @app.route("/app/buyer/vendor/<int:vendor_id>/meeting", methods=("POST",))
@@ -9239,18 +9286,7 @@ def seller_dashboard():
     if not vendor:
         abort(404)
     is_editor = vendor["seller_user_id"] == g.user["id"]
-    leads = dbm.query(
-        "SELECT s.*, u.name buyer_name, u.company buyer_company, u.photo_data_url buyer_photo "
-        "FROM shortlist s "
-        "JOIN users u ON u.id = s.buyer_user_id WHERE s.vendor_id=? "
-        "ORDER BY s.created_at DESC",
-        (vendor["id"],),
-    )
-    thread_leads = dbm.query(
-        "SELECT DISTINCT u.id, u.name, u.company FROM threads t JOIN users u ON u.id=t.buyer_user_id "
-        "WHERE t.type='vendor' AND t.vendor_id=?",
-        (vendor["id"],),
-    )
+    leads = seller_lead_list(g.user)
     unread = dbm.query(
         "SELECT COUNT(*) c FROM messages m JOIN threads t ON t.id=m.thread_id "
         "WHERE t.type='vendor' AND t.vendor_id=? AND m.sender_user_id != ?",
@@ -9262,13 +9298,13 @@ def seller_dashboard():
         (vendor["id"],),
     )
     counts = {
-        "leads": len(set([l["buyer_user_id"] for l in leads] + [t["id"] for t in thread_leads])),
+        "leads": len(leads),
         "messages": unread,
         "meetings": len(meetings),
         "listings": dbm.query("SELECT COUNT(*) c FROM listings WHERE vendor_id=?", (vendor["id"],), one=True)["c"],
     }
     return render_template(
-        "seller/dashboard.html", vendor=vendor, leads=hide_unconnected_leads(leads[:6], g.user), counts=counts, meetings=meetings[:5],
+        "seller/dashboard.html", vendor=vendor, leads=leads[:6], counts=counts, meetings=meetings[:5],
         is_editor=is_editor,
     )
 
@@ -9872,19 +9908,9 @@ def seller_leads():
     if not vendor:
         abort(404)
     is_editor = vendor["seller_user_id"] == g.user["id"]
-    leads = dbm.query(
-        "SELECT s.*, u.name buyer_name, u.company buyer_company, u.photo_data_url buyer_photo, "
-        "u.title buyer_title, "
-        "u.open_to_buy buyer_open_to_buy, u.outreach_enabled buyer_outreach_enabled, "
-        "u.outreach_informational buyer_outreach_informational, "
-        "u.outreach_marketing_events buyer_outreach_marketing_events, "
-        "u.outreach_none buyer_outreach_none "
-        "FROM shortlist s JOIN users u ON u.id=s.buyer_user_id "
-        "WHERE s.vendor_id=? ORDER BY s.created_at DESC",
-        (vendor["id"],),
-    )
     return render_template("seller/leads.html", vendor=vendor, is_editor=is_editor,
-                           leads=hide_unconnected_leads(leads, g.user))
+                           leads=seller_lead_list(g.user),
+                           my_deal_ids=app.extensions["my_deal_ids"](g.user))
 
 
 @app.route("/app/seller/leads/<int:lead_user_id>/sync", methods=("POST",))

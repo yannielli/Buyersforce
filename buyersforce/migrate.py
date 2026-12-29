@@ -117,6 +117,7 @@ def run_migrations():
             _add_flag_color_2026_12_28(cur)
             _add_vendor_and_deal_tracking_2026_12_29(cur)
             _add_vendor_connections_2026_12_29(cur)
+            _add_lead_acceptance_2026_12_29(cur)
     finally:
         con.close()
 
@@ -223,6 +224,14 @@ def _add_vendor_connections_2026_12_29(cur):
     """A buyer's "Invite to connect" to a vendor."""
     cur.execute(
         """CREATE TABLE IF NOT EXISTS vendor_connections (buyer_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, vendor_id INTEGER NOT NULL REFERENCES vendors(id) ON DELETE CASCADE, created_at TEXT NOT NULL DEFAULT (to_char(now(), 'YYYY-MM-DD HH24:MI:SS')), PRIMARY KEY (buyer_user_id, vendor_id))"""
+    )
+
+
+def _add_lead_acceptance_2026_12_29(cur):
+    """A buyer's note on an invite, and which leads a seller has accepted."""
+    cur.execute("ALTER TABLE vendor_connections ADD COLUMN IF NOT EXISTS note TEXT NOT NULL DEFAULT ''")
+    cur.execute(
+        """CREATE TABLE IF NOT EXISTS lead_acceptances (buyer_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, vendor_id INTEGER NOT NULL REFERENCES vendors(id) ON DELETE CASCADE, accepted_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, deal_id INTEGER NOT NULL REFERENCES deals(id) ON DELETE CASCADE, PRIMARY KEY (buyer_user_id, vendor_id))"""
     )
 
 

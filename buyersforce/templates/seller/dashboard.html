@@ -35,19 +35,19 @@
       {% for l in leads %}
       <div class="mock-row">
         <span class="mock-vendor">
-          {% if l.buyer_photo %}
-          <img src="{{ l.buyer_photo }}" alt="" style="width:26px;height:26px;border-radius:50%;object-fit:cover;">
+          {% if l.photo_data_url %}
+          <img src="{{ l.photo_data_url }}" alt="" style="width:26px;height:26px;border-radius:50%;object-fit:cover;">
           {% else %}
-          <span class="vendor-logo" style="background:var(--brand); width:26px;height:26px;font-size:10px;">{{ l.buyer_name[0] }}</span>
+          <span class="vendor-logo" style="background:var(--brand); width:26px;height:26px;font-size:10px;">{{ l.name[0] }}</span>
           {% endif %}
-          <span>{{ l.buyer_name }}{% if l.buyer_company %} <span class="hint">· {{ l.buyer_company }}</span>{% endif %}</span>
+          <span>{{ l.name }} <span class="hint">· {{ l.company }}</span></span>
         </span>
-        <span class="badge {{ 'badge-good' if l.status in ['shortlisted','selected'] else ('badge-brand' if l.status == 'evaluating' else 'badge-neutral') }}">{{ l.status|capitalize }}</span>
+        <span class="badge {{ 'badge-good' if l.accepted else 'badge-brand' }}">{{ 'Accepted' if l.accepted else 'New' }}</span>
       </div>
       {% endfor %}
     </div>
     {% else %}
-    <div class="card empty-state"><div class="icon">📥</div>No leads yet — buyers appear here once they engage with your profile.</div>
+    <div class="card empty-state"><div class="icon">📥</div>No leads yet. A buyer appears here when they invite you to an evaluation.</div>
     {% endif %}
   </div>
 

@@ -1518,3 +1518,9 @@ td.row-actions > * { display: inline-block; vertical-align: middle; margin-right
 .contact-rows .form-row { margin-bottom: 8px; }
 .contact-rows .field { margin-bottom: 0; }
 .check-list label[hidden], .field[hidden] { display: none; }
+.lead-card .mock-vendor { align-items: center; }
+.lead-contact { display: flex; flex-wrap: wrap; gap: 6px 20px; margin: 10px 0; font-size: 14px; }
+.lead-note { margin: 0 0 10px; }
+details.outreach summary { display: inline-flex; list-style: none; }
+details.outreach[open] { flex: 1 1 100%; }
+details.outreach form { margin-top: 12px; }
