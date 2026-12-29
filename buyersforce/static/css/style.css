@@ -1487,15 +1487,34 @@ a.stat-tile { display: block; }
 .stage-tile span { font-size: 12.5px; color: var(--ink-muted); }
 .table td.row-actions { display: table-cell; white-space: nowrap; }
 td.row-actions > * { display: inline-block; vertical-align: middle; margin-right: 4px; }
-/* One more menu item than before: tighten the header so Account and Sign
-   out stay on screen. */
-.topbar-inner { gap: 16px; }
-.main-nav { align-items: center; gap: 2px; }
-.main-nav a { padding-left: 9px; padding-right: 9px; }
-.user-menu { gap: 8px; }
-@media (max-width: 1200px) {
-  .user-meta { display: none; }
-  .topbar-inner { gap: 10px; padding-left: 14px; padding-right: 14px; }
-  .main-nav a { padding-left: 6px; padding-right: 6px; font-size: 13.5px; }
-  .user-menu { gap: 4px; }
+.main-nav { align-items: center; }
+/* Name, company and the account links, top right */
+.profile-menu { position: relative; flex-shrink: 0; margin-left: auto; }
+.profile-menu summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; padding: 4px 8px; border-radius: 9px; }
+.profile-menu summary::-webkit-details-marker { display: none; }
+.profile-menu summary:hover, .profile-menu[open] summary { background: var(--page); }
+.profile-caret { font-size: 11px; color: var(--ink-muted); }
+.profile-menu-list { position: absolute; right: 0; top: calc(100% + 6px); min-width: 180px; padding: 6px; z-index: 200;
+  background: var(--surface-raised); border: 1px solid var(--border-strong); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.16); }
+.profile-menu-list a { display: block; padding: 9px 12px; border-radius: 7px; font-size: 14px; }
+.profile-menu-list a:hover { background: var(--page); }
+@media (max-width: 1100px) {
+  .topbar-inner { gap: 12px; padding-left: 14px; padding-right: 14px; }
+  .main-nav a { padding-left: 7px; padding-right: 7px; font-size: 13.5px; }
+  .brand-name { display: none; }
 }
+@media (max-width: 860px) {
+  .user-meta, .profile-caret { display: none; }
+}
+/* Discover: vendors this buyer has under contract */
+.vendor-card.current-vendor { position: relative; border-color: var(--brand-mcm-coral); box-shadow: 0 0 0 1px var(--brand-mcm-coral); }
+.vendor-card.current-vendor::before, .vendor-card.current-vendor::after {
+  content: ""; position: absolute; top: -4px; bottom: -4px; width: 22px; border: 6px solid var(--brand-mcm-coral); pointer-events: none; }
+.vendor-card.current-vendor::before { left: -4px; border-right: 0; border-radius: 14px 0 0 14px; }
+.vendor-card.current-vendor::after { right: -4px; border-left: 0; border-radius: 0 14px 14px 0; }
+.current-vendor-flag { align-self: flex-start; background: var(--brand-mcm-coral); color: #fff; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 99px; }
+.check-list { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 8px; }
+.check-list label { font-weight: 400; margin: 0; }
+.contact-rows .form-row { margin-bottom: 8px; }
+.contact-rows .field { margin-bottom: 0; }
+.check-list label[hidden], .field[hidden] { display: none; }

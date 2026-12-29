@@ -2650,6 +2650,33 @@ def is_message_blocked(buyer_id, seller):
     return row is not None
 
 
+def connected_buyer_ids(seller):
+    """Buyers whose names this seller may see: ones who invited the seller's
+    company to connect, sent it a message, or asked it for a meeting. A
+    block always wins."""
+    vendor = seller_company_vendor(seller)
+    vendor_id = vendor["id"] if vendor else 0
+    rows = dbm.query(
+        "SELECT buyer_user_id id FROM vendor_connections WHERE vendor_id=? "
+        "UNION SELECT buyer_user_id FROM meetings WHERE vendor_id=? "
+        "UNION SELECT m.sender_user_id FROM messages m JOIN threads t ON t.id=m.thread_id "
+        "  WHERE t.type='vendor' AND t.vendor_id=? "
+        "UNION SELECT m.sender_user_id FROM messages m JOIN threads t ON t.id=m.thread_id "
+        "  JOIN users s ON s.id IN (t.participant_a_id, t.participant_b_id) "
+        "  WHERE t.type='direct' AND s.role='seller' AND (s.id=? OR LOWER(TRIM(s.company))=LOWER(TRIM(?))) "
+        "UNION SELECT tm.organizer_user_id FROM thread_meetings tm "
+        "  JOIN thread_meeting_attendees a ON a.meeting_id=tm.id JOIN users s ON s.id=a.user_id "
+        "  WHERE s.role='seller' AND (s.id=? OR LOWER(TRIM(s.company))=LOWER(TRIM(?)))",
+        (vendor_id, vendor_id, vendor_id, seller["id"], seller["company"], seller["id"], seller["company"]),
+    )
+    ids = [r["id"] for r in rows]
+    if not ids:
+        return set()
+    buyers = dbm.query(
+        f"SELECT id FROM users WHERE role='buyer' AND id IN ({','.join('?' * len(ids))})", tuple(ids))
+    return {b["id"] for b in buyers if not is_message_blocked(b["id"], seller)}
+
+
 def _can_message(user, candidate):
     """Buyers and sellers can message their own teammates and anyone on
     the other side of the marketplace. Buyers can additionally message
@@ -2669,8 +2696,8 @@ def _can_message(user, candidate):
         return True
     opposite = "seller" if user["role"] == "buyer" else "buyer"
     if candidate["role"] == opposite:
-        if user["role"] == "seller" and is_message_blocked(candidate["id"], user):
-            return False
+        if user["role"] == "seller":
+            return candidate["id"] in connected_buyer_ids(user)
         return True
     if user["role"] == "buyer" and candidate["role"] == "buyer":
         return True
@@ -2733,11 +2760,12 @@ def search_recipients(user, q):
                 (user["id"], f"%{needle}%", f"%{needle}%", f"%{needle}%"),
             )
         else:
+            connected = sorted(connected_buyer_ids(user)) or [0]
             directory_rows = dbm.query(
-                "SELECT * FROM users WHERE ((role = 'buyer') OR (role = 'seller' AND company = ?) OR role = 'admin') "
+                f"SELECT * FROM users WHERE ((role = 'buyer' AND id IN ({','.join('?' * len(connected))})) OR (role = 'seller' AND company = ?) OR role = 'admin') "
                 "AND id != ? AND (LOWER(name) LIKE ? OR LOWER(company) LIKE ? OR LOWER(email) LIKE ?) "
                 "ORDER BY name LIMIT 25",
-                (user["company"], user["id"], f"%{needle}%", f"%{needle}%", f"%{needle}%"),
+                (*connected, user["company"], user["id"], f"%{needle}%", f"%{needle}%", f"%{needle}%"),
             )
         for r in directory_rows:
             if r["id"] in seen_user_ids:
@@ -2753,9 +2781,10 @@ def search_recipients(user, q):
         # company) -- mirrors the enforcement in _can_message, so a
         # blocked buyer just quietly doesn't show up in search rather
         # than showing up and then failing when messaged.
+        connected = connected_buyer_ids(user)
         results = [
             r for r in results
-            if not (r["role"] == "buyer" and r["user_id"] and is_message_blocked(r["user_id"], user))
+            if not (r["role"] == "buyer" and r["user_id"] and r["user_id"] not in connected)
         ]
     return results
 
@@ -2984,6 +3013,11 @@ def _addable_for_thread(thread, info, viewer):
     """_addable_people_for, narrowed to coworkers on an Internal thread so
     that adding people can never turn it External."""
     addable = _addable_people_for(info, viewer)
+    if viewer["role"] == "seller":
+        connected = connected_buyer_ids(viewer)
+        buyer_ids = {r["id"] for r in dbm.query("SELECT id FROM users WHERE role='buyer'")}
+        other = [p for p in addable["other"] if p["id"] not in buyer_ids or p["id"] in connected]
+        addable = {**addable, "other": other, "other_label": addable["other_label"] if other else None}
     if thread_is_internal(thread, viewer):
         ids = [p["id"] for p in addable["team"] + addable["other"]]
         allowed = set()
@@ -5589,7 +5623,11 @@ def buyer_discover():
         sql += f" ORDER BY founded_year IS NULL, founded_year {direction}, company_name"
     else:
         sql += f" ORDER BY company_name {'DESC' if sort == 'name_desc' else 'ASC'}"
+    current_ids = app.extensions["current_vendor_ids"]()
+    mine = request.args.get("mine") == "1"
     vendors = dbm.query(sql, args)
+    if mine:
+        vendors = [v for v in vendors if v["id"] in current_ids]
     vendor_data = []
     for v in vendors:
         vendor_data.append({
@@ -5602,6 +5640,8 @@ def buyer_discover():
     return render_template(
         "buyer/discover.html",
         vendors=vendor_data,
+        current_ids=current_ids,
+        mine=mine,
         all_segments=known_segments,
         selected_segments=segments,
         company_sizes=COMPANY_SIZE_BANDS,
@@ -9830,7 +9870,8 @@ def seller_leads():
         "WHERE s.vendor_id=? ORDER BY s.created_at DESC",
         (vendor["id"],),
     )
-    return render_template("seller/leads.html", vendor=vendor, leads=leads, is_editor=is_editor)
+    return render_template("seller/leads.html", vendor=vendor, leads=leads, is_editor=is_editor,
+                           connected=connected_buyer_ids(g.user))
 
 
 @app.route("/app/seller/leads/<int:lead_user_id>/sync", methods=("POST",))

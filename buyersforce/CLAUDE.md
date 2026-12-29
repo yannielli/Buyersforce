@@ -1375,3 +1375,15 @@ Known rough edges worth remembering, not yet fixed:
   same-domain, same-role coworkers they share it with. "Active deals" =
   any unarchived deal not in the "Close" stage. Seller contact picker only
   offers buyers who have engaged with the company.
+- **Privacy rule (Kj, 2026-12-29): a seller may only see or pick a buyer who
+  has connected** -- "Invite to connect" on the vendor profile
+  (`vendor_connections`), or the buyer messaged or requested a meeting.
+  Shortlisting does not count. Blocks win. Use `connected_buyer_ids()`; it
+  covers Deals, message search/compose and "Add people". Existing threads stay
+  open. Not yet applied: Leads page and seller Dashboard "Recent leads" still
+  name buyers who only shortlisted.
+- Also 2026-12-29: header account links live in a profile drop-down; Discover
+  brackets and filters the buyer's current (unarchived Manage) vendors;
+  add forms take contacts and coworker sharing; coworkers can be emailed an
+  invite (same work domain only). Deals' customer list is connected buyer
+  companies.

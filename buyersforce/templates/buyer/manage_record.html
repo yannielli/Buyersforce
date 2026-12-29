@@ -13,6 +13,18 @@
   </div>
 </div>
 
+{% if not in_directory %}
+<div class="card" style="margin-bottom:18px; background:var(--brand-tint);">
+  <div class="row-actions" style="justify-content:space-between;">
+    <span>{{ record.vendor_name }} isn't listed on BuyersForce yet.</span>
+    {% if requested and requested.status == 'pending' %}<span class="badge badge-warning">Request pending review</span>
+    {% else %}<a class="btn btn-primary btn-sm" href="{{ url_for('suggest_vendor', company_name=record.vendor_name) }}">Request they be added</a>{% endif %}
+  </div>
+</div>
+{% elif record.vendor_id %}
+<p class="hint">To let this vendor see your name, <a class="action-link" href="{{ url_for('buyer_vendor', vendor_id=record.vendor_id) }}">invite them to connect</a> from their profile.</p>
+{% endif %}
+
 <div class="section-title"><h2>Terms and pricing history</h2></div>
 <div class="card">
   {% for t in record.terms %}

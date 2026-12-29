@@ -76,25 +76,23 @@
             <a id="nav-engineering-queue-link" href="{{ url_for('admin_support_engineering_queue') }}" class="{{ 'active' if request.endpoint == 'admin_support_engineering_queue' }}">Engineering Queue{% if g.engineering_queue_count %}<span class="nav-badge">{{ g.engineering_queue_count }}</span>{% endif %}</a>
           {% endif %}
         </nav>
-        <div class="user-menu">
-          {% if g.user.is_admin and g.user.role != 'admin' %}
-            <a href="{{ url_for('admin_dashboard') }}" class="btn btn-ghost btn-sm">Admin</a>
-          {% endif %}
-          <span class="user-chip">
-            {% if g.user.photo_data_url %}
-          <img src="{{ g.user.photo_data_url }}" alt="" class="user-avatar" style="object-fit:cover;">
-          {% else %}
-          <span class="user-avatar">{{ g.user.name[0] }}</span>
-          {% endif %}
+        <details class="profile-menu">
+          <summary aria-label="Your account menu">
+            {% if g.user.photo_data_url %}<img src="{{ g.user.photo_data_url }}" alt="" class="user-avatar" style="object-fit:cover;">
+            {% else %}<span class="user-avatar">{{ g.user.name[0] }}</span>{% endif %}
             <span class="user-meta">
               <span class="user-name">{{ g.user.name }}</span>
               <span class="user-company">{{ g.user.company }}</span>
             </span>
-          </span>
-          <a href="{{ url_for('support_new') }}" class="btn btn-ghost btn-sm">Support</a>
-          <a href="{{ url_for('account') }}" class="btn btn-ghost btn-sm">Account</a>
-          <a href="{{ url_for('logout') }}" class="btn btn-ghost btn-sm">Sign out</a>
-        </div>
+            <span class="profile-caret" aria-hidden="true">▾</span>
+          </summary>
+          <div class="profile-menu-list">
+            {% if g.user.is_admin and g.user.role != 'admin' %}<a href="{{ url_for('admin_dashboard') }}">Admin</a>{% endif %}
+            <a href="{{ url_for('support_new') }}">Support</a>
+            <a href="{{ url_for('account') }}">Account</a>
+            <a href="{{ url_for('logout') }}">Sign out</a>
+          </div>
+        </details>
       {% else %}
         <nav class="main-nav">
           <a href="{{ url_for('landing') }}#problem">Why BuyersForce</a>

@@ -14,7 +14,7 @@
 <div class="card" style="max-width:640px;">
   <form method="post">
     <div class="form-row">
-      <div class="field"><label>Company name *</label><input type="text" name="company_name" id="suggest-company-name" required></div>
+      <div class="field"><label>Company name *</label><input type="text" name="company_name" id="suggest-company-name" value="{{ request.args.get('company_name', '') }}" required></div>
       <div class="field"><label>Website *</label><input type="url" name="website" id="suggest-website" placeholder="https://" required></div>
     </div>
 

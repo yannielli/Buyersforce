@@ -1,0 +1,8 @@
+{# Coworker checkboxes on an add form. #}
+<div class="field"><label>Share with coworkers</label>
+  {% if coworkers %}
+  <div class="check-list">{% for u in coworkers %}<label><input type="checkbox" name="share_with" value="{{ u.id }}"> {{ u.name }}</label>{% endfor %}</div>
+  {% else %}
+  <p class="hint">No coworkers on BuyersForce yet. You can invite one{{ ' from the box below' if company_domain() }}.</p>
+  {% endif %}
+</div>

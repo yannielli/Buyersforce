@@ -116,6 +116,7 @@ def run_migrations():
             _add_participant_history_start_2026_12_28(cur)
             _add_flag_color_2026_12_28(cur)
             _add_vendor_and_deal_tracking_2026_12_29(cur)
+            _add_vendor_connections_2026_12_29(cur)
     finally:
         con.close()
 
@@ -216,6 +217,13 @@ def _add_vendor_and_deal_tracking_2026_12_29(cur):
             "user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
             f"PRIMARY KEY ({column}, user_id))"
         )
+
+
+def _add_vendor_connections_2026_12_29(cur):
+    """A buyer's "Invite to connect" to a vendor."""
+    cur.execute(
+        """CREATE TABLE IF NOT EXISTS vendor_connections (buyer_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, vendor_id INTEGER NOT NULL REFERENCES vendors(id) ON DELETE CASCADE, created_at TEXT NOT NULL DEFAULT (to_char(now(), 'YYYY-MM-DD HH24:MI:SS')), PRIMARY KEY (buyer_user_id, vendor_id))"""
+    )
 
 
 def _add_flag_color_2026_12_28(cur):

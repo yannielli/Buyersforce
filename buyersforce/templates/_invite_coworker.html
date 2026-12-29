@@ -1,0 +1,14 @@
+<details class="card" style="margin-top:14px;">
+  <summary class="btn btn-ghost btn-sm">+ Invite a coworker to BuyersForce</summary>
+  {% if company_domain() %}
+  <form method="post" action="{{ url_for('invite_coworker') }}" class="inline-add">
+    <input type="hidden" name="next" value="{{ request.path }}">
+    <label>Their work email
+      <input type="email" name="email" required placeholder="name@{{ company_domain() }}">
+    </label>
+    <button class="btn btn-secondary btn-sm" type="submit">Email invite</button>
+  </form>
+  {% else %}
+  <p class="hint">Your account uses a personal email address, so BuyersForce can't tell who your coworkers are. Sharing needs a company email.</p>
+  {% endif %}
+</details>

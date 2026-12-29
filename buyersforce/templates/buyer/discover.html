@@ -34,6 +34,10 @@
     <option value="{{ value }}" {{ 'selected' if value == sort }}>Sort: {{ label }}</option>
     {% endfor %}
   </select>
+  <select name="mine" onchange="this.form.submit()" aria-label="Show which vendors">
+    <option value="">All vendors</option>
+    <option value="1" {{ 'selected' if mine }}>My current vendors ({{ current_ids|length }})</option>
+  </select>
   <button class="btn btn-secondary" type="submit">Search</button>
 </form>
 
@@ -50,7 +54,7 @@
   </div>
   <div class="filter-actions">
     <button class="btn btn-primary btn-sm" type="submit" form="discover-form">Apply filters</button>
-    {% if selected_technology_categories or selected_segments or company_size or q or letter %}
+    {% if selected_technology_categories or selected_segments or company_size or q or letter or mine %}
     <a class="btn btn-secondary btn-sm" href="{{ url_for('buyer_discover') }}">Clear all</a>
     {% endif %}
   </div>
@@ -69,7 +73,7 @@
   </div>
   <div class="filter-actions">
     <button class="btn btn-primary btn-sm" type="submit" form="discover-form">Apply filters</button>
-    {% if selected_technology_categories or selected_segments or company_size or q or letter %}
+    {% if selected_technology_categories or selected_segments or company_size or q or letter or mine %}
     <a class="btn btn-secondary btn-sm" href="{{ url_for('buyer_discover') }}">Clear all</a>
     {% endif %}
   </div>
@@ -96,7 +100,8 @@
 <form id="compare-form" action="{{ url_for('buyer_compare') }}" method="get" data-compare-max="{{ discover_compare_max }}">
   <div class="vendor-grid">
     {% for v in vendors %}
-    <div class="vendor-card">
+    <div class="vendor-card{{ ' current-vendor' if v.id in current_ids }}">
+      {% if v.id in current_ids %}<a class="current-vendor-flag" href="{{ url_for('buyer_manage') }}">Current vendor</a>{% endif %}
       <div class="vendor-card-top">
         <span class="vendor-logo" style="background:{{ v.accent }};">
           {% if v.logo_url %}<img src="{{ v.logo_url }}" alt="" onerror="this.remove();">{% endif %}

@@ -21,6 +21,20 @@
   {% if status %}<span class="badge {{ 'badge-good' if status in ['shortlisted','selected'] else ('badge-brand' if status == 'evaluating' else 'badge-neutral') }}">{{ status|capitalize }}</span>{% endif %}
 </div>
 
+{% set link = vendor_connection(vendor) %}
+{% if link.can_invite %}
+<div class="card" style="margin-bottom:18px;">
+  <div class="row-actions" style="justify-content:space-between;">
+    <span>{% if link.invited %}✅ <strong>You've invited {{ vendor.company_name }} to connect.</strong> Their team can see your name and add you to their deals.
+      {% else %}🔒 <strong>{{ vendor.company_name }} can't see your name unless you let them.</strong> Inviting them, messaging them or requesting a meeting connects you.{% endif %}</span>
+    <form method="post" action="{{ url_for('buyer_vendor_connect', vendor_id=vendor.id) }}">
+      {% if link.invited %}<input type="hidden" name="withdraw" value="1"><button class="btn btn-ghost btn-sm" type="submit">Withdraw invite</button>
+      {% else %}<button class="btn btn-primary btn-sm" type="submit">Invite to connect</button>{% endif %}
+    </form>
+  </div>
+</div>
+{% endif %}
+
 {% if not is_claimed %}
 <div class="card" style="margin-bottom:18px; background:var(--brand-tint);">
   <p class="hint" style="margin:0;">ℹ️ This is an admin-curated listing — no one from {{ vendor.company_name }} has claimed it on BuyersForce yet, so direct messaging and meeting requests aren't available here. Use the contact info below to reach them directly.</p>

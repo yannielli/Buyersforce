@@ -35,6 +35,7 @@ DROP TABLE IF EXISTS vendor_technology_categories CASCADE;
 DROP TABLE IF EXISTS vendor_announcements CASCADE;
 DROP TABLE IF EXISTS vendor_awards CASCADE;
 DROP TABLE IF EXISTS vendor_claim_requests CASCADE;
+DROP TABLE IF EXISTS vendor_connections CASCADE;
 DROP TABLE IF EXISTS vendor_record_shares CASCADE;
 DROP TABLE IF EXISTS deal_shares CASCADE;
 DROP TABLE IF EXISTS tracked_contacts CASCADE;
@@ -991,3 +992,6 @@ CREATE TABLE deals (id SERIAL PRIMARY KEY, owner_user_id INTEGER NOT NULL REFERE
 CREATE TABLE tracked_contacts (id SERIAL PRIMARY KEY, record_id INTEGER REFERENCES vendor_records(id) ON DELETE CASCADE, deal_id INTEGER REFERENCES deals(id) ON DELETE CASCADE, side TEXT NOT NULL DEFAULT 'theirs' CHECK (side IN ('theirs','ours')), user_id INTEGER REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL DEFAULT '', title TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '');
 CREATE TABLE vendor_record_shares (record_id INTEGER NOT NULL REFERENCES vendor_records(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, PRIMARY KEY (record_id, user_id));
 CREATE TABLE deal_shares (deal_id INTEGER NOT NULL REFERENCES deals(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, PRIMARY KEY (deal_id, user_id));
+
+-- A buyer's "Invite to connect": lets that vendor's sellers see the buyer.
+CREATE TABLE vendor_connections (buyer_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, vendor_id INTEGER NOT NULL REFERENCES vendors(id) ON DELETE CASCADE, created_at TEXT NOT NULL DEFAULT (to_char(now(), 'YYYY-MM-DD HH24:MI:SS')), PRIMARY KEY (buyer_user_id, vendor_id));

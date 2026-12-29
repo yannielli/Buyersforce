@@ -142,17 +142,22 @@ def register(app, core):
             f"SELECT * FROM tracked_contacts WHERE {key}=? ORDER BY side DESC, id", (item_id,)
         )
         out = []
+        connected = core.connected_buyer_ids(g.user) if g.user["role"] == "seller" else None
         for c in rows:
             person = None
             if c["user_id"]:
                 person = dbm.query("SELECT * FROM users WHERE id=?", (c["user_id"],), one=True)
+                if connected is not None and person["role"] == "buyer" and person["id"] not in connected:
+                    continue
                 c = {**c, "name": person["name"], "title": person["title"] or "",
                      "email": person["email"], "phone": person["phone"] or ""}
             message_url = thread_url = None
             blocked_reason = ""
             lookup = person or (c["email"] and dbm.query(
                 "SELECT * FROM users WHERE LOWER(email)=LOWER(?)", (c["email"],), one=True))
-            if (person and person["id"] == g.user["id"]) or (not lookup and not c["email"]):
+            hidden = bool(connected is not None and lookup and lookup["role"] == "buyer"
+                          and lookup["id"] not in connected)
+            if (person and person["id"] == g.user["id"]) or (not lookup and not c["email"]) or hidden:
                 pass
             elif lookup and not core._can_message(g.user, lookup):
                 blocked_reason = "Can't be messaged"
@@ -167,46 +172,48 @@ def register(app, core):
                     message_url = url_for("messages_new", to=lookup["id"])
                 else:
                     message_url = url_for("messages_new", email=c["email"].lower())
-            out.append({**c, "on_bf": bool(lookup), "message_url": message_url,
+            out.append({**c, "on_bf": bool(lookup) and not hidden, "message_url": message_url,
                         "thread_url": thread_url, "blocked_reason": blocked_reason})
         return out
 
-    def engaged_buyers(vendor):
-        """Sellers only ever see buyers who have engaged with their company."""
-        if not vendor:
+    def same(a, b):
+        return (a or "").strip().lower() == (b or "").strip().lower()
+
+    def connected_buyers():
+        """The only buyers a seller may name (see connected_buyer_ids)."""
+        ids = sorted(core.connected_buyer_ids(g.user))
+        if not ids:
             return []
         return dbm.query(
-            "SELECT * FROM users WHERE role='buyer' AND account_status='active' AND id IN ("
-            "SELECT buyer_user_id FROM shortlist WHERE vendor_id=? "
-            "UNION SELECT buyer_user_id FROM threads WHERE type='vendor' AND vendor_id=? "
-            "UNION SELECT buyer_user_id FROM meetings WHERE vendor_id=?) ORDER BY company, name",
-            (vendor["id"],) * 3,
+            f"SELECT * FROM users WHERE account_status='active' AND id IN ({','.join('?' * len(ids))}) "
+            "ORDER BY company, name", tuple(ids),
         )
 
-    def address_book(role):
+    def customer_companies():
+        names = {}
+        for b in connected_buyers():
+            names.setdefault(b["company"].strip().lower(), b["company"].strip())
+        return sorted(names.values(), key=str.lower)
+
+    def vendor_sellers():
+        """Sellers on BuyersForce, each tagged with their vendor's name."""
         return dbm.query(
-            "SELECT u.* FROM contacts c JOIN users u ON u.id = c.contact_user_id "
-            "WHERE c.owner_user_id=? AND u.role=? AND u.account_status='active'",
-            (g.user["id"], role),
+            "SELECT u.*, v.company_name vendor_name FROM users u JOIN vendors v "
+            "ON v.status='active' AND (u.id=v.seller_user_id "
+            "OR LOWER(TRIM(u.company))=LOWER(TRIM(v.company_name))) "
+            "WHERE u.role='seller' AND u.account_status='active' ORDER BY u.name"
         )
 
     def pickable(kind, item):
         """BuyersForce accounts that can be attached as contacts."""
-        people = {}
         if kind == "record":
-            found = address_book("seller")
-            if item["vendor_id"]:
-                found += dbm.query(
-                    "SELECT u.* FROM users u JOIN vendors v ON v.id=? WHERE u.role='seller' "
-                    "AND u.account_status='active' AND (u.id=v.seller_user_id "
-                    "OR LOWER(TRIM(u.company))=LOWER(TRIM(v.company_name)))", (item["vendor_id"],),
-                )
+            found = dbm.query(
+                "SELECT u.* FROM contacts c JOIN users u ON u.id = c.contact_user_id "
+                "WHERE c.owner_user_id=? AND u.role='seller' AND u.account_status='active'", (g.user["id"],))
+            found += [u for u in vendor_sellers() if same(u["vendor_name"], item["vendor_name"])]
         else:
-            vendor = core.seller_company_vendor(g.user)
-            found = engaged_buyers(vendor) + [
-                b for b in address_book("buyer") if not core.is_message_blocked(b["id"], g.user)]
-        for u in found + coworkers():
-            people[u["id"]] = u
+            found = [b for b in connected_buyers() if same(b["company"], item["customer_company"])]
+        people = {u["id"]: u for u in found + coworkers()}
         return sorted(people.values(), key=lambda u: (u["role"] == g.user["role"], u["name"].lower()))
 
     def shared_with(kind, item_id):
@@ -234,31 +241,105 @@ def register(app, core):
             "is_owner": item["owner_user_id"] == g.user["id"],
         }
 
-    def add_contact_from_form(kind, item):
-        """Add the contact in the posted form. False if the form had none."""
+    def add_person(kind, item, user_id):
         key = KINDS[kind][2]
-        user_id = request.form.get("contact_user_id", type=int)
-        if user_id:
-            person = next((u for u in pickable(kind, item) if u["id"] == user_id), None)
-            if not person:
-                abort(403)
-            side = "ours" if person["role"] == g.user["role"] else "theirs"
-            if not dbm.query(f"SELECT 1 FROM tracked_contacts WHERE {key}=? AND user_id=?",
-                             (item["id"], user_id), one=True):
-                dbm.execute(f"INSERT INTO tracked_contacts ({key}, side, user_id) VALUES (?, ?, ?)",
-                            (item["id"], side, user_id))
-            return True
-        name = field("contact_name", 120)
-        if not name:
+        person = next((u for u in pickable(kind, item) if u["id"] == user_id), None)
+        if not person:
             return False
-        side = "ours" if request.form.get("side") == "ours" else "theirs"
+        side = "ours" if person["role"] == g.user["role"] else "theirs"
+        if not dbm.query(f"SELECT 1 FROM tracked_contacts WHERE {key}=? AND user_id=?",
+                         (item["id"], user_id), one=True):
+            dbm.execute(f"INSERT INTO tracked_contacts ({key}, side, user_id) VALUES (?, ?, ?)",
+                        (item["id"], side, user_id))
+        return True
+
+    def add_typed(kind, item, name, title, phone, email, side="theirs"):
+        key = KINDS[kind][2]
         dbm.execute(
             f"INSERT INTO tracked_contacts ({key}, side, name, title, phone, email) "
             "VALUES (?, ?, ?, ?, ?, ?)",
-            (item["id"], side, name, field("contact_title", 120), field("contact_phone", 40),
-             field("contact_email", 200)),
+            (item["id"], side, name[:120], title[:120], phone[:40], email[:200]),
         )
-        return True
+
+    def add_contacts_from_form(kind, item):
+        """Add every contact in the posted form. False if any was refused."""
+        ok, added = True, 0
+        for raw in request.form.getlist("contact_user_id"):
+            if raw.isdigit():
+                if add_person(kind, item, int(raw)):
+                    added += 1
+                else:
+                    ok = False
+        side = "ours" if request.form.get("side") == "ours" else "theirs"
+        columns = [request.form.getlist(f"contact_{n}") for n in ("name", "title", "phone", "email")]
+        for i, name in enumerate(columns[0]):
+            values = [c[i].strip() if i < len(c) else "" for c in columns]
+            if values[0]:
+                add_typed(kind, item, *values, side=side)
+                added += 1
+        return ok and added > 0
+
+    def share_from_form(kind, item_id):
+        _, shares, key = KINDS[kind]
+        allowed = {u["id"] for u in coworkers()}
+        for raw in request.form.getlist("share_with"):
+            if raw.isdigit() and int(raw) in allowed:
+                dbm.execute(f"INSERT INTO {shares} ({key}, user_id) VALUES (?, ?) "
+                            "ON CONFLICT DO NOTHING RETURNING user_id", (item_id, int(raw)))
+
+    def company_domain():
+        """The viewer's work email domain, or "" for a personal address."""
+        domain = core._email_domain(g.user["email"])
+        return "" if domain in core.PERSONAL_EMAIL_DOMAINS else domain
+
+    @app.route("/app/invite-coworker", methods=("POST",))
+    @core.login_required
+    def invite_coworker():
+        email = field("email", 200).lower()
+        back = core._safe_redirect_target(request.form.get("next"), url_for("account"))
+        domain = company_domain()
+        if not domain or core._email_domain(email) != domain or "@" not in email:
+            flash(f"Enter a coworker's work email ending in @{domain}." if domain else
+                  "Coworker invites need a work email address on your own account.", "error")
+        elif dbm.query("SELECT 1 FROM users WHERE LOWER(email)=?", (email,), one=True):
+            flash(f"{email} already has a BuyersForce account. If they aren't in your list, "
+                  "their account is a different role or not yet approved.", "error")
+        elif core.emailer.send_message_notification(
+                email, g.user, "Please join me on BuyersForce so we can work on this together.",
+                url_for("signup", _external=True)):
+            flash(f"Invitation emailed to {email}. They'll appear in your coworker list once approved.", "success")
+        else:
+            flash(f"We couldn't send the email to {email}. Email sending may not be set up.", "error")
+        return redirect(back)
+
+    def buyer_vendor_connect(vendor_id):
+        if not dbm.query("SELECT 1 FROM vendors WHERE id=?", (vendor_id,), one=True):
+            abort(404)
+        if request.form.get("withdraw"):
+            dbm.execute("DELETE FROM vendor_connections WHERE buyer_user_id=? AND vendor_id=?",
+                        (g.user["id"], vendor_id))
+            flash("Invite withdrawn. If you've messaged or met with them they can still see you; "
+                  "use Account > Blocked vendors to cut that off.", "success")
+        else:
+            dbm.execute("INSERT INTO vendor_connections (buyer_user_id, vendor_id) VALUES (?, ?) "
+                        "ON CONFLICT DO NOTHING RETURNING vendor_id", (g.user["id"], vendor_id))
+            flash("Invite sent. Their team can now see your name.", "success")
+        return redirect(url_for("buyer_vendor", vendor_id=vendor_id))
+
+    app.add_url_rule("/app/buyer/vendor/<int:vendor_id>/connect", "buyer_vendor_connect",
+                     core.role_required("buyer")(buyer_vendor_connect), methods=("POST",))
+
+    def vendor_connection(vendor):
+        return {
+            "can_invite": g.user["role"] == "buyer" and bool(
+                vendor["seller_user_id"] or core.company_seller_users(vendor["company_name"])),
+            "invited": bool(dbm.query(
+                "SELECT 1 FROM vendor_connections WHERE buyer_user_id=? AND vendor_id=?",
+                (g.user["id"], vendor["id"]), one=True)),
+        }
+
+    app.jinja_env.globals["vendor_connection"] = vendor_connection
+    app.jinja_env.globals["company_domain"] = company_domain
 
     # ---- routes shared by both kinds --------------------------------------
 
@@ -269,7 +350,7 @@ def register(app, core):
         table, shares, key = KINDS[kind]
         is_owner = item["owner_user_id"] == g.user["id"]
         if action == "add-contact":
-            if not add_contact_from_form(kind, item):
+            if not add_contacts_from_form(kind, item):
                 flash("Pick a BuyersForce person or type a name.", "error")
         elif action == "remove-contact":
             dbm.execute(f"DELETE FROM tracked_contacts WHERE id=? AND {key}=?",
@@ -319,6 +400,17 @@ def register(app, core):
                 "next_term": upcoming[-1] if upcoming else None,
                 "expires": expires, "days_left": days_left, "alert": alert}
 
+    def current_vendor_ids():
+        """Directory vendors this buyer currently has under contract."""
+        ids = set()
+        for r in visible("record", g.user, False):
+            match = directory_vendor(r["vendor_name"])
+            if match or r["vendor_id"]:
+                ids.add(match["id"] if match else r["vendor_id"])
+        return ids
+
+    app.extensions["current_vendor_ids"] = current_vendor_ids
+
     def vendor_records(archived=False):
         rows = [with_terms(r) for r in visible("record", g.user, archived)]
         return sorted(rows, key=lambda r: (r["expires"] or "9999", r["vendor_name"].lower()))
@@ -367,7 +459,9 @@ def register(app, core):
                  form_reminder(), field("notes", 2000)),
             )
             insert_term(record_id, term)
-            flash("Vendor added. Now add your sales rep below.", "success")
+            add_contacts_from_form("record", load("record", record_id))
+            share_from_form("record", record_id)
+            flash("Vendor added.", "success")
             return redirect(url_for("buyer_manage_record", item_id=record_id))
         archived = request.args.get("view") == "archived"
         records = vendor_records(archived)
@@ -379,6 +473,7 @@ def register(app, core):
         return render_template(
             "buyer/manage.html", records=records, archived=archived, vendor_names=names,
             reminder_choices=REMINDER_CHOICES, prefill=request.args.get("vendor", "")[:120],
+            sellers=vendor_sellers(), coworkers=coworkers(),
             show_add=bool(request.args.get("add")),
         )
 
@@ -403,6 +498,11 @@ def register(app, core):
         record = with_terms(record)
         return render_template(
             "buyer/manage_record.html", record=record, reminder_choices=REMINDER_CHOICES,
+            in_directory=bool(directory_vendor(record["vendor_name"])),
+            requested=dbm.query(
+                "SELECT status FROM vendor_requests WHERE requested_by_user_id=? "
+                "AND LOWER(TRIM(company_name))=LOWER(TRIM(?)) ORDER BY id DESC LIMIT 1",
+                (g.user["id"], record["vendor_name"]), one=True),
             **people_context("record", record),
         )
 
@@ -442,15 +542,17 @@ def register(app, core):
     def all_deals():
         return visible("deal", g.user)
 
-    def form_deal():
+    def form_deal(current=None):
         name, company = field("name", 160), field("customer_company", 160)
+        allowed = customer_companies() + ([current] if current else [])
+        company = next((c for c in allowed if same(c, company)), "")
         value, ok_value = form_money("value")
         close_date, ok_date = form_date("close_date")
         custom = " ".join(field("custom_stage", 40).split())
         stage = custom or field("stage", 40) or DEAL_STAGES[0]
         stage = next((s for s in stage_list(all_deals()) if s.lower() == stage.lower()), stage)
         if not company:
-            return None, "Enter the customer's company."
+            return None, "Pick the customer's company."
         if not ok_value:
             return None, "Enter the deal size as a number."
         if not ok_date:
@@ -460,8 +562,7 @@ def register(app, core):
     @app.route("/app/seller/deals", methods=("GET", "POST"))
     @core.role_required("seller")
     def seller_deals():
-        vendor = core.seller_company_vendor(g.user)
-        buyers = engaged_buyers(vendor)
+        buyers = connected_buyers()
         if request.method == "POST":
             deal, error = form_deal()
             if error:
@@ -471,8 +572,8 @@ def register(app, core):
                 "INSERT INTO deals (owner_user_id, name, customer_company, value, stage, "
                 "close_date, notes) VALUES (?, ?, ?, ?, ?, ?, ?)", (g.user["id"], *deal),
             )
-            item = load("deal", deal_id)
-            add_contact_from_form("deal", item)
+            add_contacts_from_form("deal", load("deal", deal_id))
+            share_from_form("deal", deal_id)
             flash("Deal added.", "success")
             return redirect(url_for("seller_deal", item_id=deal_id))
         archived = request.args.get("view") == "archived"
@@ -490,7 +591,8 @@ def register(app, core):
         lead = next((b for b in buyers if b["id"] == request.args.get("lead", type=int)), None)
         return render_template(
             "seller/deals.html", deals=deals, stages=stages, counts=counts, stage=stage,
-            archived=archived, buyers=buyers, lead=lead,
+            archived=archived, buyers=buyers, lead=lead, companies=customer_companies(),
+            coworkers=coworkers(),
             show_add=bool(request.args.get("add") or lead),
             total=sum((d["value"] or 0) for d in deals),
         )
@@ -500,10 +602,15 @@ def register(app, core):
     def seller_deal(item_id):
         item = load("deal", item_id)
         if request.method == "POST":
-            deal, error = form_deal()
+            deal, error = form_deal(item["customer_company"])
             if error:
                 flash(error, "error")
             else:
+                if not same(deal[1], item["customer_company"]):
+                    # Buyer contacts belong to the old customer.
+                    dbm.execute(
+                        "DELETE FROM tracked_contacts WHERE deal_id=? AND user_id IN "
+                        "(SELECT id FROM users WHERE role='buyer')", (item_id,))
                 dbm.execute(
                     "UPDATE deals SET name=?, customer_company=?, value=?, stage=?, close_date=?, "
                     "notes=? WHERE id=?", (*deal, item_id),
@@ -512,6 +619,7 @@ def register(app, core):
             return redirect(url_for("seller_deal", item_id=item_id))
         return render_template(
             "seller/deal.html", deal=item, stages=stage_list(all_deals()),
+            companies=sorted(set(customer_companies()) | {item["customer_company"]}, key=str.lower),
             **people_context("deal", item),
         )
 

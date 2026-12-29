@@ -15,18 +15,18 @@
     {% set deal = none %}
     {% include "seller/_deal_fields.html" %}
     {% if buyers %}
-    <div class="field"><label>Customer contact on BuyersForce (optional)</label>
-      <select name="contact_user_id">
-        <option value="">None</option>
-        {% for b in buyers %}<option value="{{ b.id }}" {{ 'selected' if lead and lead.id == b.id }}>{{ b.name }} — {{ b.company }}</option>{% endfor %}
-      </select>
+    <div class="field" data-company-group hidden><label>Customer contacts on BuyersForce (optional)</label>
+      <div class="check-list">{% for b in buyers %}<label data-company="{{ b.company|trim|lower }}" hidden><input type="checkbox" name="contact_user_id" value="{{ b.id }}" disabled {{ 'checked' if lead and lead.id == b.id }}> {{ b.name }}</label>{% endfor %}</div>
     </div>
     {% endif %}
+    {% include "_share_picker.html" %}
     <button class="btn btn-primary" type="submit">Save deal</button>
   </form>
 </details>
 
-<div class="row-actions stage-filter">
+{% include "_invite_coworker.html" %}
+
+<div class="row-actions stage-filter" style="margin-top:14px;">
   <a class="btn btn-sm {{ 'btn-secondary' if not stage and not archived else 'btn-ghost' }}" href="{{ url_for('seller_deals') }}">All</a>
   {% if not archived %}{% for s in stages %}
   <a class="btn btn-sm {{ 'btn-secondary' if stage == s else 'btn-ghost' }}" href="{{ url_for('seller_deals', stage=s) }}">{{ s }} ({{ counts[s] }})</a>

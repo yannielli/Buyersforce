@@ -41,6 +41,8 @@
   </form>
   {% endif %}
 
+  {% if kind == 'deal' %}<p class="hint">The BuyersForce list shows only buyers at this company who have connected with you, plus your coworkers.</p>{% endif %}
+
   <details>
     <summary class="btn btn-ghost btn-sm">+ Add someone not on BuyersForce</summary>
     <form method="post" action="{{ url_for('tracked_action', kind=kind, item_id=item.id, action='add-contact') }}">
@@ -74,6 +76,9 @@
     {% endif %}
   </div>
   {% endfor %}
+  {% if is_owner and not can_share_with and not shared %}
+  <p class="hint">No coworkers on BuyersForce to share with yet.</p>
+  {% endif %}
   {% if is_owner and can_share_with %}
   <form method="post" action="{{ url_for('tracked_action', kind=kind, item_id=item.id, action='share') }}" class="inline-add">
     <label>Share with a coworker
@@ -86,6 +91,8 @@
   </form>
   {% endif %}
 </div>
+
+{% if is_owner %}{% include "_invite_coworker.html" %}{% endif %}
 
 <div class="row-actions" style="margin-top:20px;">
   <form method="post" action="{{ url_for('tracked_action', kind=kind, item_id=item.id, action='restore' if item.archived else 'archive') }}">

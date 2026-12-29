@@ -790,3 +790,43 @@ document.querySelectorAll("select[data-reveal]").forEach(function (select) {
     if (box) box.hidden = select.value !== select.dataset.reveal;
   });
 });
+
+// Profile drop-down closes on an outside click or Escape.
+(function () {
+  var menu = document.querySelector(".profile-menu");
+  if (!menu) return;
+  document.addEventListener("click", function (e) { if (!menu.contains(e.target)) menu.open = false; });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") menu.open = false; });
+})();
+
+// Add-vendor / add-deal forms: offer only the people at the company chosen.
+document.querySelectorAll("[data-company-source]").forEach(function (source) {
+  var form = source.closest("form");
+  function refresh() {
+    var company = source.value.trim().toLowerCase();
+    var shown = 0;
+    form.querySelectorAll("[data-company]").forEach(function (el) {
+      var match = el.dataset.company === company;
+      el.hidden = !match;
+      var box = el.querySelector("input");
+      if (box) box.disabled = !match;
+      if (match) shown += 1;
+      else if (box) box.checked = false;
+    });
+    var group = form.querySelector("[data-company-group]");
+    if (group) group.hidden = !shown;
+  }
+  source.addEventListener("input", refresh);
+  source.addEventListener("change", refresh);
+  refresh();
+});
+
+// "Add another person" repeats the contact row.
+document.querySelectorAll("[data-add-row]").forEach(function (button) {
+  button.addEventListener("click", function () {
+    var rows = button.parentNode.querySelector(".contact-rows");
+    var copy = rows.lastElementChild.cloneNode(true);
+    copy.querySelectorAll("input").forEach(function (i) { i.value = ""; });
+    rows.appendChild(copy);
+  });
+});
