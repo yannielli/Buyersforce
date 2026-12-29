@@ -49,14 +49,14 @@
       {% if g.user %}
         <nav class="main-nav">
           {% if g.user.role == 'buyer' %}
-            <a href="{{ url_for('buyer_dashboard') }}" class="{{ 'active' if request.endpoint == 'buyer_dashboard' }}">Dashboard</a>
+            <a href="{{ url_for('buyer_dashboard') }}" class="{{ 'active' if request.endpoint == 'buyer_dashboard' }}">Buyer Dashboard</a>
             <a href="{{ url_for('buyer_discover') }}" class="{{ 'active' if request.endpoint in ['buyer_discover','buyer_vendor','buyer_compare'] }}">Discover</a>
             <a href="{{ url_for('buyer_evaluations') }}" class="{{ 'active' if request.endpoint and (request.endpoint.startswith('buyer_evaluation') or request.endpoint in ('buyer_start_project', 'buyer_project_detail')) }}">Evaluate</a>
             <a href="{{ url_for('buyer_manage') }}" class="{{ 'active' if request.endpoint in ['buyer_manage','buyer_manage_record'] }}">Manage{% if g.renewal_alert_count %}<span class="nav-badge">{{ g.renewal_alert_count }}</span>{% endif %}</a>
             <a id="nav-messages-link" href="{{ url_for('buyer_messages') }}" class="{{ 'active' if request.endpoint in ['buyer_messages','buyer_thread','messages_new'] }}">Messages{% if g.unread_count %}<span class="nav-badge">{{ g.unread_count }}</span>{% endif %}</a>
             <a href="{{ url_for('buyer_schedule') }}" class="{{ 'active' if request.endpoint == 'buyer_schedule' }}">Calendar{% if g.calendar_count %}<span class="nav-badge">{{ g.calendar_count }}</span>{% endif %}</a>
           {% elif g.user.role == 'seller' %}
-            <a href="{{ url_for('seller_dashboard') }}" class="{{ 'active' if request.endpoint == 'seller_dashboard' }}">Dashboard</a>
+            <a href="{{ url_for('seller_dashboard') }}" class="{{ 'active' if request.endpoint == 'seller_dashboard' }}">Seller Dashboard</a>
             <a href="{{ url_for('seller_all_vendors') }}" class="{{ 'active' if request.endpoint in ['seller_all_vendors','seller_view_vendor'] }}">All Vendors</a>
             <a href="{{ url_for('seller_profile') }}" class="{{ 'active' if request.endpoint == 'seller_profile' }}">My Company</a>
             <a href="{{ url_for('seller_partners') }}" class="{{ 'active' if request.endpoint == 'seller_partners' }}">Partners</a>
