@@ -1624,3 +1624,5 @@ details.outreach form { margin-top: 12px; }
 .cal-line .cal-rsvp-declined { color: #e81c1c; font-weight: 700; }
 #calSync a { color: #0d5f5c; text-decoration: underline; font-weight: 600; }
 #calSync .field + p { margin-top: 8px; }
+.cal-task-btn { background: var(--brand-mcm-coral); color: #fff; }
+.cal-task-btn:hover { background: #c94f2b; }

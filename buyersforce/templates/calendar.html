@@ -21,7 +21,7 @@
       {% else %}<a class="cal-pill" href="{{ url_for(request.endpoint, view=view, date=anchor.isoformat(), days=None if seven else '7') }}">{{ 'Mon–Fri' if seven else 'Show weekends' }}</a>{% endif %}
     {% endif %}
     <button type="button" class="btn btn-secondary btn-sm" data-sync>Sync to my calendar</button>
-    <button type="button" class="btn btn-secondary btn-sm" data-new="task">+ Task</button>
+    <button type="button" class="btn btn-sm cal-task-btn" data-new="task">+ Task</button>
     <button type="button" class="btn btn-primary btn-sm" data-new="meeting">+ Meeting</button>
   </div>
 </div>
@@ -233,7 +233,7 @@
   <p><strong>Google Calendar:</strong> <a href="https://calendar.google.com/calendar/r/settings/addbyurl" target="_blank" rel="noopener noreferrer">open "Add by URL"</a>, paste the link, click Add calendar.</p>
   <p><strong>Outlook:</strong> in Calendar, choose Add calendar, then Subscribe from web, and paste the link.</p>
   <p><strong>Apple / iPhone:</strong> <a id="calFeedApple" href="#">add to Apple Calendar</a>, then confirm Subscribe.</p>
-  <p class="hint">Updates can take several hours to show, especially in Google. It is one-way: changes made in your other calendar don't come back to BuyersForce. Anyone with this link can see your calendar, so don't share it.</p>
+  <p class="hint">Updates can take several hours to show, especially in Google. It is one-way: changes made in your other calendar don't come back to BuyersForce. Anyone with this link can see your calendar, so don't share it. A corporate Outlook or Google account may block outside subscriptions.</p>
   <div class="mp-dialog-actions">
     <button type="button" class="btn btn-ghost btn-sm" id="calFeedReset">Get a new link</button>
     <button type="button" class="btn btn-secondary btn-sm" data-close>Close</button>
