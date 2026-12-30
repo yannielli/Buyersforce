@@ -195,9 +195,10 @@
     </div>
     <label class="cal-check" data-meeting><input type="checkbox" name="send_email" value="1" checked> Email an invitation to the attendees</label>
 
-    <div class="field" data-meeting><label for="calWhere">Location</label>
-      <select id="calWhere" name="location_type"><option value="place">Address or place</option>{% for key, label in providers.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
-    <div class="field" data-meeting data-place><input type="text" name="location" maxlength="300" aria-label="Address or place" placeholder="Address, room or phone number (optional)"></div>
+    <div class="field" data-meeting><label for="calWhere">Online meeting (Google Meet, Teams or Zoom)</label>
+      <select id="calWhere" name="location_type"><option value="place">Not online: in person or by phone</option>{% for key, label in providers.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+    <div class="field" data-meeting data-place><label for="calPlace">In-person location or phone number</label>
+      <input id="calPlace" type="text" name="location" maxlength="300" placeholder="Type an address, room or phone number (optional)"></div>
     <div data-meeting data-online hidden>
       <div class="field"><label for="calRoom">My meeting links</label>
         <div class="cal-group"><select id="calRoom"></select><button type="button" class="btn btn-ghost btn-sm" data-room-delete hidden>Remove</button></div></div>
