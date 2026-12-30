@@ -547,9 +547,7 @@ def register(app, core):
             return {"ok": False, "message": "Type the vendor's name first."}
         if directory_vendor(name):
             return {"ok": True, "message": f"{name} is already on BuyersForce."}
-        if "." not in website or " " in website:
-            return {"ok": False, "message": "Enter their website first."}
-        if "://" not in website:
+        if website and "://" not in website:
             website = "https://" + website
         if dbm.query("SELECT 1 FROM vendor_requests WHERE requested_by_user_id=? AND status='pending' "
                      "AND LOWER(TRIM(company_name))=LOWER(?)", (g.user["id"], name), one=True):
