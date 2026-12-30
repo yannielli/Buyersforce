@@ -47,20 +47,29 @@
     form.querySelector("[data-unit]").textContent =
       { daily: "day(s)", weekly: "week(s)", yearly: "year(s)" }[repeat] || "month(s)";
     all("[data-ends]").forEach((node) => { node.hidden = node.dataset.ends !== field("repeat_ends").value; });
-    form.querySelector("[data-room-name]").hidden = !field("save_room").checked;
     all("[data-kind]").forEach((b) => b.classList.toggle("on", b.dataset.kind === field("kind").value));
     refreshRooms();
     const name = task ? "task" : "meeting";
     form.querySelector("#calFormTitle").textContent = (field("id").value ? "Edit " : "New ") + name;
   }
 
+  // the pick list for the chosen service: my saved links, then "add one"
   function refreshRooms() {
     const provider = field("location_type").value;
     const mine = rooms.filter((r) => r.provider === provider);
     const current = roomSelect.value;
-    roomSelect.replaceChildren(new Option("Choose one…", ""), ...mine.map((r) => new Option(r.label, r.id)));
-    if (mine.some((r) => String(r.id) === current)) roomSelect.value = current;
-    form.querySelector("[data-rooms]").hidden = !mine.length;
+    const service = roomSelect.form.elements.location_type.selectedOptions[0].text;
+    roomSelect.replaceChildren(
+      new Option(mine.length ? `Choose one of my ${service} links…` : `No ${service} links saved yet`, ""),
+      ...mine.map((r) => new Option(r.label, r.id)),
+      new Option("+ Add a link to my list…", "new"));
+    // keep the choice, or show which saved link this meeting already uses
+    const used = mine.find((r) => r.details === field("invite_text").value);
+    if (current === "new") roomSelect.value = "new";
+    else if (used) roomSelect.value = used.id;
+    const adding = roomSelect.value === "new";
+    form.querySelector("[data-room-add]").hidden = !adding;
+    form.querySelector("[data-room-delete]").hidden = adding || !roomSelect.value;
   }
 
   // ---- duration keeps start and end in step
@@ -99,7 +108,7 @@
   field("end_time").addEventListener("change", remember);
   field("end_date").addEventListener("change", remember);
   form.addEventListener("change", (e) => {
-    if (e.target.id !== "calWho") refresh();
+    if (!["calWho", "calRoom", "calRoomName", "calRoomLink"].includes(e.target.id)) refresh();
   });
   all("[data-kind]").forEach((b) => b.addEventListener("click", () => { field("kind").value = b.dataset.kind; refresh(); }));
 
@@ -156,20 +165,57 @@
   who.addEventListener("blur", () => { if (who.value.includes("@")) addTyped(); });
 
   // ---- saved meeting links
+  const roomName = form.querySelector("#calRoomName");
+  const roomLink = form.querySelector("#calRoomLink");
+  const roomError = form.querySelector("[data-room-error]");
   roomSelect.addEventListener("change", () => {
     const room = rooms.find((r) => String(r.id) === roomSelect.value);
     if (room) field("invite_text").value = room.details;
+    roomError.hidden = true;
+    refreshRooms();
+    if (roomSelect.value === "new") roomName.focus();
   });
+  async function addRoom() {
+    const body = new FormData();
+    body.append("provider", field("location_type").value);
+    body.append("label", roomName.value);
+    body.append("details", roomLink.value);
+    let result;
+    try {
+      result = await (await fetch(config.urls.roomAdd, { method: "POST", body })).json();
+    } catch (err) {
+      result = { ok: false, message: "That didn't save. Check your connection and try again." };
+    }
+    roomError.hidden = result.ok;
+    roomError.textContent = result.ok ? "" : result.message;
+    if (!result.ok) return;
+    rooms.push(result.room);
+    rooms.sort((a, b) => a.label.localeCompare(b.label));
+    roomName.value = roomLink.value = "";
+    field("invite_text").value = result.room.details;
+    roomSelect.value = "";
+    refreshRooms();
+    roomSelect.value = result.room.id;
+    refreshRooms();
+  }
+  form.querySelector("[data-room-save]").addEventListener("click", addRoom);
+  roomName.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addRoom(); } });
   form.querySelector("[data-room-delete]").addEventListener("click", async () => {
-    const id = roomSelect.value;
-    if (!id || !confirm("Remove this saved meeting link?")) return;
-    const reply = await fetch(config.urls.roomDelete.replace("/0/", `/${id}/`), { method: "POST" });
-    if (reply.ok) { rooms = rooms.filter((r) => String(r.id) !== id); refreshRooms(); }
+    const room = rooms.find((r) => String(r.id) === roomSelect.value);
+    if (!room || !confirm(`Remove "${room.label}" from your list?`)) return;
+    const reply = await fetch(config.urls.roomDelete.replace("/0/", `/${room.id}/`), { method: "POST" });
+    if (!reply.ok) return;
+    rooms = rooms.filter((r) => r !== room);
+    if (field("invite_text").value === room.details) field("invite_text").value = "";
+    roomSelect.value = "";
+    refreshRooms();
   });
 
   // ---- open and save
   function openForm(values) {
     form.reset();
+    roomSelect.replaceChildren();
+    form.querySelector("[data-room-error]").hidden = true;
     error.hidden = true;
     suggest.hidden = true;
     guests = (values.attendees || []).slice();

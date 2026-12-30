@@ -199,12 +199,16 @@
       <select id="calWhere" name="location_type"><option value="place">Address or place</option>{% for key, label in providers.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
     <div class="field" data-meeting data-place><input type="text" name="location" maxlength="300" aria-label="Address or place" placeholder="Address, room or phone number (optional)"></div>
     <div data-meeting data-online hidden>
-      <div class="field" data-rooms hidden><label for="calRoom">My saved meeting links</label>
-        <div class="cal-group"><select id="calRoom"></select><button type="button" class="btn btn-ghost btn-sm" data-room-delete>Remove</button></div></div>
-      <div class="field"><label for="calInvite">Meeting link or invite</label>
-        <textarea id="calInvite" name="invite_text" rows="3" maxlength="3000" placeholder="Paste the link, or the whole invite, from Google Meet, Teams or Zoom"></textarea></div>
-      <label class="cal-check"><input type="checkbox" name="save_room" value="1"> Save this to my meeting links</label>
-      <div class="field" data-room-name hidden><input type="text" name="room_label" maxlength="60" aria-label="Name for this link" placeholder="Name it, e.g. My personal Zoom room"></div>
+      <div class="field"><label for="calRoom">My meeting links</label>
+        <div class="cal-group"><select id="calRoom"></select><button type="button" class="btn btn-ghost btn-sm" data-room-delete hidden>Remove</button></div></div>
+      <div class="cal-room-add" data-room-add hidden>
+        <div class="field"><label for="calRoomName">Name</label><input id="calRoomName" type="text" maxlength="60" placeholder="e.g. My personal room"></div>
+        <div class="field"><label for="calRoomLink">Link</label><textarea id="calRoomLink" rows="2" maxlength="3000" placeholder="Paste your link, plus any meeting ID or passcode"></textarea></div>
+        <p class="cal-error" role="alert" data-room-error hidden></p>
+        <button type="button" class="btn btn-secondary btn-sm" data-room-save>Add to my list</button>
+      </div>
+      <div class="field"><label for="calInvite">Link or invite for this meeting</label>
+        <textarea id="calInvite" name="invite_text" rows="3" maxlength="3000" placeholder="Pick one of yours above, or paste someone else's link or invite"></textarea></div>
     </div>
 
     <div class="field"><label for="calNotes">Description</label><textarea id="calNotes" name="description" rows="3" maxlength="4000" placeholder="Notes…"></textarea></div>
@@ -232,6 +236,7 @@
     "decline": url_for('calendar_respond', event_id=0, answer='declined'),
     "threadAction": url_for('thread_meeting_action', meeting_id=0, action='ACTION'),
     "requestAction": url_for('seller_meeting_action', meeting_id=0, action='ACTION'),
+    "roomAdd": url_for('calendar_room_add'),
     "roomDelete": url_for('calendar_room_delete', room_id=0),
     "remind": url_for('calendar_reminder', event_id=0),
   }

@@ -1613,3 +1613,5 @@ details.outreach form { margin-top: 12px; }
 .alarm-stack { position: fixed; right: 16px; bottom: 16px; z-index: 1000; display: flex; flex-direction: column; gap: 10px; width: min(340px, calc(100vw - 32px)); max-height: 70vh; overflow-y: auto; }
 .alarm-card { background: var(--surface-raised); border: 2px solid #a6431f; border-radius: var(--radius-md); box-shadow: var(--shadow-md); padding: 12px 14px; font-size: 13.5px; }
 .alarm-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.cal-room-add { border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 0 10px 10px; margin-top: 8px; }
+.cal-room-add .btn { margin-top: 8px; }

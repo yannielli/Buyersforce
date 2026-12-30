@@ -859,15 +859,6 @@ def register(app, core):
             if error:
                 return fail(error)
 
-        room_label, room_provider = field("room_label", 60), values["location_type"]
-        if request.form.get("save_room") and room_provider in PROVIDERS:
-            if not values["invite_text"]:
-                return fail("Paste the meeting link or details before saving it to your list.")
-            dbm.execute(
-                "INSERT INTO meeting_rooms (user_id, provider, label, details) VALUES (?, ?, ?, ?)",
-                (g.user["id"], room_provider, room_label or f"My {PROVIDERS[room_provider]} room",
-                 values["invite_text"]))
-
         columns = list(values)
         time_keys = ("start_date", "start_time", "end_date", "end_time", "timezone", "all_day", "repeat",
                      "repeat_interval", "repeat_days", "repeat_until", "repeat_count")
@@ -960,6 +951,23 @@ def register(app, core):
         dbm.execute("UPDATE calendar_attendees SET response=? WHERE id=?", (answer, row["id"]))
         flash(f"Meeting {answer}.", "success")
         return back()
+
+    @app.route("/app/calendar/rooms", methods=("POST",))
+    @core.login_required
+    def calendar_room_add():
+        """Saves one of this person's own meeting links to their pick list."""
+        provider = field("provider", 20)
+        details = field("details", 3000)
+        if provider not in PROVIDERS:
+            return fail("Choose Google Meet, Teams or Zoom first.")
+        if not URL_RE.search(details):
+            return fail("Paste a link that starts with https://")
+        label = field("label", 60) or f"My {PROVIDERS[provider]} link"
+        room_id = dbm.execute(
+            "INSERT INTO meeting_rooms (user_id, provider, label, details) VALUES (?, ?, ?, ?)",
+            (g.user["id"], provider, label, details))
+        return jsonify({"ok": True, "room": {"id": room_id, "user_id": g.user["id"],
+                                             "provider": provider, "label": label, "details": details}})
 
     @app.route("/app/calendar/rooms/<int:room_id>/delete", methods=("POST",))
     @core.login_required
