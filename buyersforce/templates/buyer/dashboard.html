@@ -75,7 +75,7 @@
       {% for m in upcoming_meetings %}
       <div class="mock-row">
         <span>{{ m.company_name }} — {{ m.note }}</span>
-        <span class="badge {{ 'badge-good' if m.status == 'confirmed' else 'badge-neutral' }}">{{ m.proposed_time|fmt_time }}</span>
+        <span class="badge {{ 'badge-good' if m.status == 'confirmed' else 'badge-neutral' }}">{{ m|meeting_time }}</span>
       </div>
       {% endfor %}
     </div>

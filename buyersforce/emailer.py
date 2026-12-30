@@ -176,6 +176,26 @@ def send_vendor_invite(to_email, sender, vendor_name, message, signup_url, invit
     return send_email(to_email, subject, text, reply_to=sender["email"], html=html)
 
 
+def send_calendar_invite(to_email, sender, title, when, note, where="", details="",
+                         respond_url=None, ics=None):
+    """A meeting invitation, change or cancellation from the Calendar. The
+    attached file adds it to Outlook, Google or Apple calendars."""
+    verb = {"invite": "invited you to", "update": "updated", "cancel": "cancelled"}[note]
+    subject = {"invite": "Invitation", "update": "Updated", "cancel": "Cancelled"}[note] + f": {title}"
+    lines = [f"{sender['name']} ({sender['company']}) {verb} \"{title}\".", f"When: {when}"]
+    if where:
+        lines.append(f"Where: {where}")
+    if details:
+        lines.append(details)
+    if respond_url and note != "cancel":
+        lines.append(f"Accept or decline on your BuyersForce calendar: {respond_url}")
+    else:
+        lines.append(f"Reply to this email to reach {sender['name']}.")
+    attachments = [{"filename": "invite.ics", "content_bytes": ics}] if ics else None
+    return send_email(to_email, subject, "\n\n".join(lines), reply_to=sender["email"],
+                      attachments=attachments)
+
+
 def send_evaluation_share(to_email, sender, project_name, note, file_bytes, filename, content_type):
     """Notifies someone who isn't a BuyersForce member yet that a buyer
     shared an evaluation snapshot with them -- mirrors

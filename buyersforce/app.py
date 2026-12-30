@@ -20,6 +20,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.exceptions import HTTPException
 
 import db as dbm
+import calendar_pages
 import tracking
 import emailer
 import ai_assistant
@@ -587,6 +588,14 @@ def load_logged_in_user():
         "WHERE a.user_id=? AND a.response='invited' AND m.status='scheduled' AND m.starts_at >= ?",
         (g.user["id"], datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")), one=True
     )["n"] if g.user else 0
+    if g.user:
+        today_text = datetime.utcnow().strftime("%Y-%m-%d")
+        g.calendar_count += dbm.query(
+            "SELECT COUNT(*) AS n FROM calendar_attendees a JOIN calendar_events e ON e.id = a.event_id "
+            "WHERE a.user_id=? AND a.response='invited' AND (e.end_date >= ? OR "
+            "(e.repeat <> 'none' AND (e.repeat_until IS NULL OR e.repeat_until >= ?)))",
+            (g.user["id"], today_text, today_text), one=True
+        )["n"]
     if g.user and g.user["role"] == "admin":
         g.support_queue_count = dbm.query(
             "SELECT COUNT(*) AS n FROM threads t " + thread_reads_join_sql() + " "
@@ -2670,9 +2679,12 @@ def connected_buyer_ids(seller):
         "  WHERE t.type='direct' AND s.role='seller' AND (s.id=? OR LOWER(TRIM(s.company))=LOWER(TRIM(?))) "
         "UNION SELECT tm.organizer_user_id FROM thread_meetings tm "
         "  JOIN thread_meeting_attendees a ON a.meeting_id=tm.id JOIN users s ON s.id=a.user_id "
+        "  WHERE s.role='seller' AND (s.id=? OR LOWER(TRIM(s.company))=LOWER(TRIM(?))) "
+        "UNION SELECT ce.owner_user_id FROM calendar_events ce "
+        "  JOIN calendar_attendees a ON a.event_id=ce.id JOIN users s ON s.id=a.user_id "
         "  WHERE s.role='seller' AND (s.id=? OR LOWER(TRIM(s.company))=LOWER(TRIM(?)))",
         # the invitation's own message doesn't count, so withdrawing it works
-        (vendor_id, vendor_id, vendor_id, INVITATION_PREFIX + "%", *who, *who),
+        (vendor_id, vendor_id, vendor_id, INVITATION_PREFIX + "%", *who, *who, *who),
     )
     ids = [r["id"] for r in rows]
     if not ids:
@@ -4031,12 +4043,6 @@ def my_thread_meetings(user):
 
 
 app.jinja_env.globals["my_thread_meetings"] = my_thread_meetings
-
-
-@app.route("/app/admin/schedule")
-@admin_required
-def admin_schedule():
-    return render_template("admin/schedule.html")
 
 
 @app.route("/app/messages/bulk", methods=("POST",))
@@ -9203,18 +9209,6 @@ def buyer_project_remove_collaborator(project_id, collaborator_id):
     return redirect(url_for("buyer_project_detail", project_id=project_id))
 
 
-@app.route("/app/buyer/schedule")
-@role_required("buyer")
-def buyer_schedule():
-    meetings = dbm.query(
-        "SELECT me.*, v.company_name, v.accent, v.initials FROM meetings me "
-        "JOIN vendors v ON v.id=me.vendor_id WHERE me.buyer_user_id=? "
-        "ORDER BY me.proposed_time",
-        (g.user["id"],),
-    )
-    return render_template("buyer/schedule.html", meetings=meetings)
-
-
 # ---------------------------------------------------------------------------
 # Seller area
 # ---------------------------------------------------------------------------
@@ -10061,23 +10055,6 @@ def seller_meeting_action(meeting_id, action):
     return redirect(next_url)
 
 
-@app.route("/app/seller/schedule")
-@role_required("seller")
-def seller_schedule():
-    vendor = seller_company_vendor(g.user)
-    if not vendor:
-        abort(404)
-    is_editor = vendor["seller_user_id"] == g.user["id"]
-    meetings = dbm.query(
-        "SELECT me.*, u.name buyer_name, u.company buyer_company FROM meetings me "
-        "JOIN users u ON u.id = me.buyer_user_id WHERE me.vendor_id=? ORDER BY me.proposed_time",
-        (vendor["id"],),
-    )
-    return render_template(
-        "seller/schedule.html", vendor=vendor, meetings=meetings, is_editor=is_editor
-    )
-
-
 @app.route("/app/seller/partners", methods=("GET", "POST"))
 @role_required("seller")
 def seller_partners():
@@ -10102,6 +10079,7 @@ def seller_partners():
 
 
 tracking.register(app, sys.modules[__name__])
+calendar_pages.register(app, sys.modules[__name__])
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5055, debug=True)

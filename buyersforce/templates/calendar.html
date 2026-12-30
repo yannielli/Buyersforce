@@ -1,0 +1,240 @@
+{% extends "base.html" %}
+{% block title %}Calendar{% endblock %}
+{% block content %}
+<div class="page-header"><div><h1>Calendar</h1></div></div>
+
+<div class="cal-bar">
+  <div class="cal-group" role="group" aria-label="View">
+    {% for v, label in [('month','Month'), ('week','Week'), ('day','Day')] %}
+    <a class="cal-pill {{ 'on' if view == v }}" href="{{ link(view=v) }}">{{ label }}</a>
+    {% endfor %}
+  </div>
+  <div class="cal-group cal-nav">
+    <a class="cal-pill" href="{{ link(date=previous.isoformat()) }}" aria-label="Previous {{ view }}">‹</a>
+    <h2>{{ title }}</h2>
+    <a class="cal-pill" href="{{ link(date=following.isoformat()) }}" aria-label="Next {{ view }}">›</a>
+    <a class="cal-pill" href="{{ link(date=today.isoformat()) }}">Today</a>
+  </div>
+  <div class="cal-group">
+    {% if view != 'day' %}
+      {% if weekend_busy and not seven %}<span class="hint">Weekend shown: something is on it</span>
+      {% else %}<a class="cal-pill" href="{{ url_for(request.endpoint, view=view, date=anchor.isoformat(), days=None if seven else '7') }}">{{ 'Mon–Fri' if seven else 'Show weekends' }}</a>{% endif %}
+    {% endif %}
+    <button type="button" class="btn btn-secondary btn-sm" data-new="task">+ Task</button>
+    <button type="button" class="btn btn-primary btn-sm" data-new="meeting">+ Meeting</button>
+  </div>
+</div>
+
+{% if waiting %}
+<div class="card cal-waiting">
+  <strong>Waiting for your answer</strong>
+  {% for w in waiting %}
+  <div class="cal-waiting-row">
+    <span>{{ w.title }} <span class="hint">· {{ w.when }} · from {{ w['from'] }}</span></span>
+    <span class="cal-group">
+      <form method="post" action="{{ w.url }}"><input type="hidden" name="next" value="{{ request.full_path }}"><button class="btn btn-primary btn-sm" type="submit">Accept</button></form>
+      <form method="post" action="{{ w.no_url }}"><input type="hidden" name="next" value="{{ request.full_path }}"><button class="btn btn-ghost btn-sm" type="submit">Decline</button></form>
+    </span>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% macro chip(i) -%}
+<button type="button" class="cal-chip {{ 'timed' if not i.all_day }} {{ 'done' if i.done }} {{ 'declined' if i.response == 'declined' }}" style="--c:{{ i.color }}" data-key="{{ i.key }}">
+  {% if i.kind == 'task' %}<span aria-hidden="true">{{ '☑' if i.done else '☐' }}</span>{% endif %}
+  {% if i.time_label %}<b>{{ i.time_label }}</b>{% endif %}
+  <span>{{ i.title }}</span>
+</button>
+{%- endmacro %}
+
+<div class="cal-scroll">
+{% if view == 'month' %}
+  <div class="cal-month" style="--cols:{{ weeks[0]|length }}">
+    {% for d in weeks[0] %}<div class="cal-dow">{{ d.strftime('%a') }}</div>{% endfor %}
+    {% for week in weeks %}{% for d in week %}
+    <div class="cal-cell {{ 'other' if d.month != anchor.month }}" data-date="{{ d.isoformat() }}">
+      <a class="cal-num {{ 'today' if d == today }}" href="{{ link(view='day', date=d.isoformat()) }}" aria-label="{{ long_day(d) }}">{{ d.day }}</a>
+      {% for i in by_day[d][:4] %}{{ chip(i) }}{% endfor %}
+      {% if by_day[d]|length > 4 %}<a class="cal-more" href="{{ link(view='day', date=d.isoformat()) }}">+{{ by_day[d]|length - 4 }} more</a>{% endif %}
+    </div>
+    {% endfor %}{% endfor %}
+  </div>
+{% else %}
+  <div class="cal-time {{ 'one' if view == 'day' }}" style="--cols:{{ grid|length }}">
+    <div class="cal-row">
+      <div class="cal-gutter"></div>
+      {% for col in grid %}
+      <a class="cal-dow {{ 'today' if col.day == today }}" href="{{ link(view='day', date=col.day.isoformat()) }}">{{ col.day.strftime('%a') }} <b>{{ col.day.day }}</b></a>
+      {% endfor %}
+    </div>
+    <div class="cal-row cal-allday">
+      <div class="cal-gutter">All day</div>
+      {% for col in grid %}
+      <div class="cal-cell" data-date="{{ col.day.isoformat() }}" data-all-day="1">{% for i in col.all_day %}{{ chip(i) }}{% endfor %}</div>
+      {% endfor %}
+    </div>
+    <div class="cal-hours" data-scroll-hour="{{ scroll_hour }}">
+      <div class="cal-row">
+        <div class="cal-gutter">
+          {% for h in range(24) %}<div class="cal-hour">{{ '' if h == 0 else (h if h < 13 else h - 12) ~ (' AM' if h < 12 else ' PM') }}</div>{% endfor %}
+        </div>
+        {% for col in grid %}
+        <div class="cal-col" data-date="{{ col.day.isoformat() }}">
+          {% if col.day == today %}<div class="cal-now" style="top:calc(var(--hour) * {{ now_minutes / 60 }})"></div>{% endif %}
+          {% for b in col.blocks %}
+          <button type="button" class="cal-block {{ 'done' if b.item.done }} {{ 'declined' if b.item.response == 'declined' }}" data-key="{{ b.item.key }}"
+                  style="--c:{{ b.item.color }}; top:calc(var(--hour) * {{ b.top / 60 }}); height:calc(var(--hour) * {{ (b.bottom - b.top) / 60 }} - 2px); left:{{ 100 * b.lane / b.lanes }}%; width:calc({{ 100 / b.lanes }}% - 3px);">
+            <span>{% if b.item.kind == 'task' %}{{ '☑' if b.item.done else '☐' }} {% endif %}{{ b.item.title }}</span>
+            <small>{{ b.item.time_label }}</small>
+          </button>
+          {% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+{% endif %}
+</div>
+
+{% if requests_list %}
+<h2 style="font-size:17px; margin-top:28px;">Meeting requests</h2>
+<table class="table">
+  <tr><th>{{ 'Buyer' if g.user.role == 'seller' else 'Vendor' }}</th><th>Proposed time</th><th>Note</th><th>Status</th></tr>
+  {% for m in requests_list %}
+  {% set at = request_time(m) %}
+  <tr>
+    <td>{{ m.other }}</td>
+    <td>{{ (long_day(at) ~ ' · ' ~ clock(at)) if at else m.proposed_time }}</td>
+    <td>{{ m.note }}</td>
+    <td>
+      {% if m.status == 'requested' and is_editor %}
+      <span class="cal-group">
+        <form method="post" action="{{ url_for('seller_meeting_action', meeting_id=m.id, action='confirmed') }}"><input type="hidden" name="next" value="{{ request.full_path }}"><button class="btn btn-secondary btn-sm" type="submit">Confirm</button></form>
+        <form method="post" action="{{ url_for('seller_meeting_action', meeting_id=m.id, action='declined') }}"><input type="hidden" name="next" value="{{ request.full_path }}"><button class="btn btn-ghost btn-sm" type="submit">Decline</button></form>
+      </span>
+      {% else %}
+      <span class="badge {{ 'badge-good' if m.status == 'confirmed' else ('badge-serious' if m.status == 'declined' else 'badge-neutral') }}">{{ m.status|capitalize }}</span>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
+
+<dialog class="mp-dialog cal-dialog" id="calForm" aria-labelledby="calFormTitle">
+  <form novalidate>
+    <div class="cal-dialog-head">
+      <h3 id="calFormTitle">New meeting</h3>
+      <span class="cal-group">
+        <button type="button" class="btn btn-ghost btn-sm" data-close>Cancel</button>
+        <button type="submit" class="btn btn-primary btn-sm">Save</button>
+      </span>
+    </div>
+    <p class="cal-error" role="alert" hidden></p>
+    <input type="hidden" name="id">
+    <input type="hidden" name="kind" value="meeting">
+    <input type="hidden" name="view" value="{{ view }}">
+    <input type="hidden" name="days" value="{{ '7' if seven else '' }}">
+    <div class="cal-group cal-kind">
+      <button type="button" class="cal-pill on" data-kind="meeting">Meeting</button>
+      <button type="button" class="cal-pill" data-kind="task">Task</button>
+    </div>
+
+    <div class="field"><label for="calTitle">Title *</label><input id="calTitle" type="text" name="title" maxlength="150"></div>
+    <label class="cal-check"><input type="checkbox" name="all_day" value="1"> All day</label>
+    <div class="cal-two">
+      <div class="field"><label for="calStartDate" data-label="start">Start date</label><input id="calStartDate" type="date" name="start_date"></div>
+      <div class="field" data-meeting><label for="calEndDate">End date</label><input id="calEndDate" type="date" name="end_date"></div>
+    </div>
+    <div class="cal-two" data-timed>
+      <div class="field"><label for="calStartTime" data-label="time">Start time</label><input id="calStartTime" type="time" name="start_time" step="300"></div>
+      <div class="field" data-meeting><label for="calEndTime">End time</label><input id="calEndTime" type="time" name="end_time" step="300"></div>
+    </div>
+    <div class="cal-two">
+      <div class="field" data-meeting data-timed><label for="calDuration">Duration</label>
+        <select id="calDuration">
+          {% for mins, label in [(15,'15 minutes'), (30,'30 minutes'), (45,'45 minutes'), (60,'1 hour'), (90,'1.5 hours'), (120,'2 hours'), (180,'3 hours'), (240,'4 hours')] %}
+          <option value="{{ mins }}">{{ label }}</option>
+          {% endfor %}
+          <option value="">Custom</option>
+        </select></div>
+      <div class="field" data-timed><label for="calZone">Time zone</label>
+        <select id="calZone" name="timezone">
+          {% for region, zones in world_timezones %}<optgroup label="{{ region }}">
+          {% for iana, label in zones %}<option value="{{ iana }}" {{ 'selected' if iana == my_timezone }}>{{ label }}</option>{% endfor %}
+          </optgroup>{% endfor %}
+        </select></div>
+    </div>
+
+    <div class="field"><label for="calRemind">Reminder alarm</label>
+      <select id="calRemind" name="reminder"><option value="">None</option>{% for mins, label in reminders %}<option value="{{ mins }}">{{ label }}</option>{% endfor %}</select>
+      <div class="hint">Pops up with a sound while BuyersForce is open in your browser.</div></div>
+
+    <div class="field"><label for="calRepeat">Repeats</label>
+      <select id="calRepeat" name="repeat">{% for key, label in repeats.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+    <div class="cal-repeat" hidden>
+      <div class="field" data-every><label for="calEvery">Every <span data-unit>week(s)</span></label><input id="calEvery" type="number" name="repeat_interval" min="1" max="99" value="1"></div>
+      <div class="cal-days" data-weekly>
+        {% for label in ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] %}<label><input type="checkbox" name="repeat_days" value="{{ loop.index0 }}"><span>{{ label }}</span></label>{% endfor %}
+      </div>
+      <div class="cal-two">
+        <div class="field"><label for="calEnds">Ends</label>
+          <select id="calEnds" name="repeat_ends"><option value="never">Never</option><option value="on">On a date</option><option value="after">After a number of times</option></select></div>
+        <div class="field" data-ends="on"><label for="calUntil">Last date</label><input id="calUntil" type="date" name="repeat_until"></div>
+        <div class="field" data-ends="after"><label for="calCount">Times</label><input id="calCount" type="number" name="repeat_count" min="1" max="500" value="10"></div>
+      </div>
+    </div>
+
+    <div class="field" data-meeting>
+      <label for="calWho">Attendees</label>
+      <div class="cal-guests" data-guests></div>
+      <input id="calWho" type="text" autocomplete="off" placeholder="Type a name, or an email address and press Enter">
+      <div class="cal-suggest" data-suggest hidden></div>
+      <div class="hint">People on BuyersForce see it on their calendar. Anyone else can be added by email.</div>
+    </div>
+    <label class="cal-check" data-meeting><input type="checkbox" name="send_email" value="1" checked> Email an invitation to the attendees</label>
+
+    <div class="field" data-meeting><label for="calWhere">Location</label>
+      <select id="calWhere" name="location_type"><option value="place">Address or place</option>{% for key, label in providers.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+    <div class="field" data-meeting data-place><input type="text" name="location" maxlength="300" aria-label="Address or place" placeholder="Address, room or phone number (optional)"></div>
+    <div data-meeting data-online hidden>
+      <div class="field" data-rooms hidden><label for="calRoom">My saved meeting links</label>
+        <div class="cal-group"><select id="calRoom"></select><button type="button" class="btn btn-ghost btn-sm" data-room-delete>Remove</button></div></div>
+      <div class="field"><label for="calInvite">Meeting link or invite</label>
+        <textarea id="calInvite" name="invite_text" rows="3" maxlength="3000" placeholder="Paste the link, or the whole invite, from Google Meet, Teams or Zoom"></textarea></div>
+      <label class="cal-check"><input type="checkbox" name="save_room" value="1"> Save this to my meeting links</label>
+      <div class="field" data-room-name hidden><input type="text" name="room_label" maxlength="60" aria-label="Name for this link" placeholder="Name it, e.g. My personal Zoom room"></div>
+    </div>
+
+    <div class="field"><label for="calNotes">Description</label><textarea id="calNotes" name="description" rows="3" maxlength="4000" placeholder="Notes…"></textarea></div>
+
+    <div class="field"><label>Color</label>
+      <div class="cal-colors">
+        {% for name, hex in colors %}<label title="{{ name|capitalize }}"><input type="radio" name="color" value="{{ name }}" {{ 'checked' if loop.first }} aria-label="{{ name|capitalize }}"><span style="background:{{ hex }}"></span></label>{% endfor %}
+      </div></div>
+  </form>
+</dialog>
+
+<dialog class="mp-dialog cal-dialog" id="calView" aria-labelledby="calViewTitle">
+  <h3 id="calViewTitle"></h3>
+  <div data-body></div>
+  <div class="mp-dialog-actions cal-view-actions"></div>
+</dialog>
+
+<script type="application/json" id="calData">{{ {
+  "items": data, "rooms": rooms, "reminders": reminders, "today": today.isoformat(), "anchor": anchor.isoformat(), "view": view,
+  "timezone": my_timezone, "next": request.full_path,
+  "urls": {
+    "save": url_for('calendar_save'), "people": url_for('calendar_people'),
+    "remove": url_for('calendar_delete', event_id=0), "done": url_for('calendar_done', event_id=0),
+    "accept": url_for('calendar_respond', event_id=0, answer='accepted'),
+    "decline": url_for('calendar_respond', event_id=0, answer='declined'),
+    "threadAction": url_for('thread_meeting_action', meeting_id=0, action='ACTION'),
+    "requestAction": url_for('seller_meeting_action', meeting_id=0, action='ACTION'),
+    "roomDelete": url_for('calendar_room_delete', room_id=0),
+    "remind": url_for('calendar_reminder', event_id=0),
+  }
+}|tojson }}</script>
+<script src="{{ url_for('static', filename='js/calendar.js') }}"></script>
+{% endblock %}

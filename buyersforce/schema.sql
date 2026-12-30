@@ -1,5 +1,9 @@
 -- BuyersForce schema (PostgreSQL)
 
+DROP TABLE IF EXISTS calendar_marks CASCADE;
+DROP TABLE IF EXISTS calendar_attendees CASCADE;
+DROP TABLE IF EXISTS calendar_events CASCADE;
+DROP TABLE IF EXISTS meeting_rooms CASCADE;
 DROP TABLE IF EXISTS thread_meeting_attendees CASCADE;
 DROP TABLE IF EXISTS thread_meetings CASCADE;
 DROP TABLE IF EXISTS thread_todos CASCADE;
@@ -694,6 +698,58 @@ CREATE TABLE thread_meeting_attendees (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     response TEXT NOT NULL DEFAULT 'invited' CHECK (response IN ('invited','accepted','declined')),
     PRIMARY KEY (meeting_id, user_id)
+);
+
+CREATE TABLE calendar_events (
+    id SERIAL PRIMARY KEY,
+    owner_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('meeting','task')),
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    start_date TEXT NOT NULL,
+    start_time TEXT,
+    end_date TEXT NOT NULL,
+    end_time TEXT,
+    timezone TEXT NOT NULL,
+    all_day INTEGER NOT NULL DEFAULT 0,
+    repeat TEXT NOT NULL DEFAULT 'none',
+    repeat_interval INTEGER NOT NULL DEFAULT 1,
+    repeat_days TEXT NOT NULL DEFAULT '',
+    repeat_until TEXT,
+    repeat_count INTEGER,
+    color TEXT NOT NULL DEFAULT 'teal',
+    location_type TEXT NOT NULL DEFAULT 'place',
+    location TEXT NOT NULL DEFAULT '',
+    invite_text TEXT NOT NULL DEFAULT '',
+    join_url TEXT NOT NULL DEFAULT '',
+    emailed INTEGER NOT NULL DEFAULT 0,
+    sequence INTEGER NOT NULL DEFAULT 0,
+    reminder_minutes INTEGER,
+    created_at TEXT NOT NULL DEFAULT (to_char(now(), 'YYYY-MM-DD HH24:MI:SS'))
+);
+
+CREATE TABLE calendar_attendees (
+    id SERIAL PRIMARY KEY,
+    event_id INTEGER NOT NULL REFERENCES calendar_events(id) ON DELETE CASCADE,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    email TEXT,
+    response TEXT NOT NULL DEFAULT 'invited' CHECK (response IN ('invited','accepted','declined')),
+    reminder_minutes INTEGER
+);
+
+CREATE TABLE calendar_marks (
+    event_id INTEGER NOT NULL REFERENCES calendar_events(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('skip','done')),
+    PRIMARY KEY (event_id, day, kind)
+);
+
+CREATE TABLE meeting_rooms (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    label TEXT NOT NULL,
+    details TEXT NOT NULL
 );
 
 CREATE TABLE eval_templates (

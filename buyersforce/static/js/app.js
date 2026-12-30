@@ -828,3 +828,107 @@ document.querySelectorAll("[data-add-row]").forEach(function (button) {
     rows.appendChild(copy);
   });
 });
+
+// Calendar reminder alarms, on every page while signed in. Dismiss and snooze
+// are remembered on this device.
+(function () {
+  if (!document.body.dataset.loggedIn) return;
+  const read = () => { try { return JSON.parse(localStorage.getItem("bfAlarms")) || {}; } catch (e) { return {}; } };
+  const hide = (key, until) => {
+    const state = read();
+    const now = Date.now();
+    Object.keys(state).forEach((k) => { if (state[k] < now) delete state[k]; });
+    state[key] = until;
+    try { localStorage.setItem("bfAlarms", JSON.stringify(state)); } catch (e) { /* private window */ }
+  };
+  const announced = new Set();
+  let stack = null;
+
+  function chime() {
+    try {
+      const audio = new (window.AudioContext || window.webkitAudioContext)();
+      [0, 0.25, 0.5].forEach((at) => {
+        const tone = audio.createOscillator();
+        const volume = audio.createGain();
+        tone.frequency.value = 880;
+        volume.gain.setValueAtTime(0.15, audio.currentTime + at);
+        volume.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + at + 0.2);
+        tone.connect(volume).connect(audio.destination);
+        tone.start(audio.currentTime + at);
+        tone.stop(audio.currentTime + at + 0.2);
+      });
+    } catch (e) { /* sound blocked until the page has been clicked */ }
+  }
+
+  function show(alarm) {
+    if (!stack) {
+      stack = document.createElement("div");
+      stack.className = "alarm-stack";
+      document.body.appendChild(stack);
+    }
+    const card = document.createElement("div");
+    card.className = "alarm-card";
+    card.setAttribute("role", "alert");
+    card.dataset.key = alarm.key;
+    const title = document.createElement("strong");
+    title.textContent = "⏰ " + alarm.title;
+    const when = document.createElement("div");
+    when.textContent = alarm.when;
+    const row = document.createElement("div");
+    row.className = "alarm-actions";
+    const action = (tag, label, style) => {
+      const node = document.createElement(tag);
+      node.textContent = label;
+      node.className = "btn btn-sm " + style;
+      if (tag === "button") node.type = "button";
+      row.appendChild(node);
+      return node;
+    };
+    if (/^https?:\/\//i.test(alarm.join_url || "")) {
+      const join = action("a", "Join", "btn-primary");
+      join.href = alarm.join_url;
+      join.target = "_blank";
+      join.rel = "noopener noreferrer";
+    }
+    action("a", "View", "btn-secondary").href = alarm.url;
+    action("button", "Snooze 5 min", "btn-ghost").addEventListener("click", () => {
+      hide(alarm.key, Date.now() + 5 * 60000);
+      announced.delete(alarm.key);
+      card.remove();
+    });
+    action("button", "Dismiss", "btn-ghost").addEventListener("click", () => {
+      hide(alarm.key, Date.now() + 40 * 86400000);
+      card.remove();
+    });
+    card.append(title, when, row);
+    stack.appendChild(card);
+  }
+
+  async function check() {
+    let due;
+    try {
+      const reply = await fetch("/app/calendar/reminders", { headers: { Accept: "application/json" } });
+      if (!reply.ok) return;
+      due = (await reply.json()).due;
+    } catch (e) { return; }
+    const state = read();
+    const live = due.filter((a) => !(state[a.key] > Date.now()));
+    const keys = new Set(live.map((a) => a.key));
+    if (stack) [...stack.children].forEach((card) => { if (!keys.has(card.dataset.key)) card.remove(); });
+    let ring = false;
+    live.forEach((alarm) => {
+      if (stack && [...stack.children].some((card) => card.dataset.key === alarm.key)) return;
+      show(alarm);
+      if (announced.has(alarm.key)) return;
+      announced.add(alarm.key);
+      ring = true;
+      if (window.Notification && Notification.permission === "granted") {
+        new Notification(alarm.title, { body: alarm.when, tag: alarm.key });
+      }
+    });
+    if (ring) chime();
+  }
+  check();
+  // runs in background tabs too, or the alarm would be missed
+  setInterval(check, 30000);
+})();
