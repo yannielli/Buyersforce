@@ -506,6 +506,12 @@ def register(app, core):
                 flash(error, "error")
                 return redirect(url_for("buyer_manage", add=1))
             vendor = directory_vendor(name)
+            # the form holds Save until this is done; this is the backstop
+            if not vendor and not dbm.query(
+                    "SELECT 1 FROM vendor_requests WHERE requested_by_user_id=? "
+                    "AND LOWER(TRIM(company_name))=LOWER(?)", (g.user["id"], name), one=True):
+                flash(f"{name} isn't on BuyersForce yet. Click \"Request it be added\" before saving.", "error")
+                return redirect(url_for("buyer_manage", add=1, vendor=name))
             record_id = dbm.execute(
                 "INSERT INTO vendor_records (owner_user_id, vendor_id, vendor_name, product, "
                 "reminder_days, notes) VALUES (?, ?, ?, ?, ?, ?)",
@@ -541,6 +547,10 @@ def register(app, core):
             return {"ok": False, "message": "Type the vendor's name first."}
         if directory_vendor(name):
             return {"ok": True, "message": f"{name} is already on BuyersForce."}
+        if "." not in website or " " in website:
+            return {"ok": False, "message": "Enter their website first."}
+        if "://" not in website:
+            website = "https://" + website
         if dbm.query("SELECT 1 FROM vendor_requests WHERE requested_by_user_id=? AND status='pending' "
                      "AND LOWER(TRIM(company_name))=LOWER(?)", (g.user["id"], name), one=True):
             return {"ok": True, "message": f"You've already requested {name}. It's waiting for review."}

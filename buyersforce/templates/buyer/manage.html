@@ -20,9 +20,9 @@
       <div class="field"><label>Product or service</label><input type="text" name="product"></div>
     </div>
     <div class="vendor-request field" id="vendorRequest" data-url="{{ url_for('buyer_manage_request_vendor') }}" hidden>
-      <span><strong data-name></strong> isn't on BuyersForce yet. You can still add it here.</span>
+      <span><strong data-name></strong> isn't on BuyersForce yet. Enter their website and request it be added before saving. <span class="required-asterisk">*</span></span>
       <div class="vendor-request-row">
-        <input type="text" id="vendorRequestSite" placeholder="Their website (optional)" aria-label="Vendor website">
+        <input type="text" id="vendorRequestSite" placeholder="Their website (required)" aria-label="Vendor website">
         <button type="button" class="btn btn-secondary btn-sm">Request it be added</button>
       </div>
       <span class="hint" role="status" data-status></span>
@@ -91,6 +91,7 @@
   var button = box.querySelector('button');
   var status = box.querySelector('[data-status]');
   var known = {{ vendor_names|tojson }}.map(function (n) { return n.trim().toLowerCase(); });
+  var requested = '';
 
   function check() {
     var name = input.value.trim();
@@ -98,20 +99,39 @@
     box.querySelector('[data-name]').textContent = name;
   }
   // checked once the name is finished, not on every keystroke
-  input.addEventListener('change', function () { button.disabled = false; status.textContent = ''; check(); });
+  input.addEventListener('change', function () {
+    var same = input.value.trim().toLowerCase() === requested;
+    if (!same) { button.disabled = false; status.textContent = ''; }
+    check();
+  });
+  // Save waits until an unlisted vendor has been requested.
+  input.form.addEventListener('submit', function (e) {
+    var name = input.value.trim().toLowerCase();
+    if (!name || known.indexOf(name) !== -1 || name === requested) return;
+    e.preventDefault();
+    check();
+    status.textContent = 'Click "Request it be added" before saving.';
+    box.scrollIntoView({ block: 'center' });
+    (site.value.trim() ? button : site).focus();
+  });
   input.addEventListener('input', function () {
     if (known.indexOf(input.value.trim().toLowerCase()) !== -1) box.hidden = true;
   });
   site.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); button.click(); } });
   button.addEventListener('click', function () {
+    var name = input.value.trim();
     var data = new FormData();
-    data.append('company_name', input.value.trim());
+    data.append('company_name', name);
     data.append('website', site.value.trim());
     button.disabled = true;
     status.textContent = 'Sending…';
     fetch(box.dataset.url, { method: 'POST', body: data })
       .then(function (r) { return r.json(); })
-      .then(function (d) { status.textContent = d.message; button.disabled = d.ok; })
+      .then(function (d) {
+        status.textContent = d.message;
+        button.disabled = d.ok;
+        if (d.ok) requested = name.toLowerCase();
+      })
       .catch(function () { status.textContent = "That didn't send. Try again."; button.disabled = false; });
   });
   check();
