@@ -5,11 +5,14 @@ A meeting is visible to its organizer and the BuyersForce people invited to it;
 a task only to its owner. register() is called from app.py and borrows its
 login, messaging-permission and time-zone helpers.
 """
+import base64
 import re
+import secrets
 from datetime import date, datetime, time, timedelta
+from urllib.parse import quote, urlencode
 
 import pytz
-from flask import abort, flash, g, jsonify, redirect, render_template, request, url_for
+from flask import Response, abort, flash, g, jsonify, redirect, render_template, request, url_for
 
 import db as dbm
 import emailer
@@ -146,6 +149,58 @@ def repeat_text(ev):
 
 # ---------------------------------------------------------------- email file
 
+def repeat_rule(ev):
+    """The repeat in the standard wording calendar apps read."""
+    kind, every = ev["repeat"], ev.get("repeat_interval") or 1
+    start = date.fromisoformat(ev["start_date"])
+    nth = f"{(start.day - 1) // 7 + 1}{ICS_DAYS[start.weekday()]}"
+    rule = {
+        "daily": f"FREQ=DAILY;INTERVAL={every}",
+        "weekdays": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+        "weekly": f"FREQ=WEEKLY;INTERVAL={every};BYDAY="
+                  + ",".join(ICS_DAYS[d] for d in sorted(_repeat_days(ev, start))),
+        "monthly_day": f"FREQ=MONTHLY;INTERVAL={every}",
+        "monthly_weekday": f"FREQ=MONTHLY;INTERVAL={every};BYDAY={nth}",
+        "yearly": f"FREQ=YEARLY;INTERVAL={every}",
+    }[kind]
+    if ev.get("repeat_count"):
+        rule += f";COUNT={ev['repeat_count']}"
+    elif ev.get("repeat_until"):
+        until = ev["repeat_until"].replace("-", "")
+        rule += f";UNTIL={until}" if ev["all_day"] else f";UNTIL={until}T235959Z"
+    return rule
+
+
+def web_calendar_links(ev):
+    """"Add to my calendar" addresses for Google and Outlook on the web."""
+    zone = pytz.timezone(ev["timezone"])
+    where = ev.get("join_url") or ev.get("location") or ""
+    notes = "\n\n".join(x for x in (ev.get("description"), ev.get("invite_text")) if x)[:1200]
+    if ev["all_day"]:
+        first = date.fromisoformat(ev["start_date"])
+        after = date.fromisoformat(ev["end_date"]) + timedelta(days=1)
+        dates = f"{first:%Y%m%d}/{after:%Y%m%d}"
+        begin, finish = first.isoformat(), after.isoformat()
+    else:
+        start = zone.localize(_wall(ev["start_date"], ev["start_time"])).astimezone(pytz.UTC)
+        end = zone.localize(_wall(ev["end_date"], ev["end_time"])).astimezone(pytz.UTC)
+        dates = f"{start:%Y%m%dT%H%M%SZ}/{end:%Y%m%dT%H%M%SZ}"
+        begin, finish = f"{start:%Y-%m-%dT%H:%M:%SZ}", f"{end:%Y-%m-%dT%H:%M:%SZ}"
+    google = {"action": "TEMPLATE", "text": ev["title"], "dates": dates, "details": notes,
+              "location": where, "ctz": ev["timezone"]}
+    if ev["repeat"] != "none":
+        google["recur"] = f"RRULE:{repeat_rule(ev)}"
+    outlook = {"path": "/calendar/action/compose", "rru": "addevent", "subject": ev["title"],
+               "startdt": begin, "enddt": finish, "body": notes, "location": where}
+    if ev["all_day"]:
+        outlook["allday"] = "true"
+    query = urlencode(outlook, quote_via=quote)
+    return {
+        "google": "https://calendar.google.com/calendar/render?" + urlencode(google),
+        "outlook": "https://outlook.live.com/calendar/0/deeplink/compose?" + query,
+        "office": "https://outlook.office.com/calendar/0/deeplink/compose?" + query,
+    }
+
 def _ics_escape(text):
     return (text or "").replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,") \
         .replace("\r", "").replace("\n", "\\n")
@@ -194,24 +249,7 @@ def build_ics(ev, organizer, skipped=(), cancel=False, only_day=None):
     if notes:
         lines.append(f"DESCRIPTION:{_ics_escape(notes)}")
     if ev["repeat"] != "none":
-        kind, every = ev["repeat"], ev.get("repeat_interval") or 1
-        start = date.fromisoformat(ev["start_date"])
-        nth = f"{(start.day - 1) // 7 + 1}{ICS_DAYS[start.weekday()]}"
-        rule = {
-            "daily": f"FREQ=DAILY;INTERVAL={every}",
-            "weekdays": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
-            "weekly": f"FREQ=WEEKLY;INTERVAL={every};BYDAY="
-                      + ",".join(ICS_DAYS[d] for d in sorted(_repeat_days(ev, start))),
-            "monthly_day": f"FREQ=MONTHLY;INTERVAL={every}",
-            "monthly_weekday": f"FREQ=MONTHLY;INTERVAL={every};BYDAY={nth}",
-            "yearly": f"FREQ=YEARLY;INTERVAL={every}",
-        }[kind]
-        if ev.get("repeat_count"):
-            rule += f";COUNT={ev['repeat_count']}"
-        elif ev.get("repeat_until"):
-            until = ev["repeat_until"].replace("-", "")
-            rule += f";UNTIL={until}" if ev["all_day"] else f";UNTIL={until}T235959Z"
-        lines.append(f"RRULE:{rule}")
+        lines.append(f"RRULE:{repeat_rule(ev)}")
         for day_text in sorted(skipped):
             lines.append(stamp("EXDATE", day_text, ev["start_time"]))
     if ev.get("reminder_minutes") is not None and not cancel and not ev["all_day"]:
@@ -655,6 +693,86 @@ def register(app, core):
     def admin_schedule():
         return calendar_page()
 
+    # ------------------------------------------------------------ emailed guests
+
+    def public_url(endpoint, **values):
+        local = request.host.split(":")[0] in ("localhost", "127.0.0.1")
+        return url_for(endpoint, _external=True, _scheme="http" if local else "https", **values)
+
+    def guest_token(event_id, user_id, address):
+        """The secret in one guest's links, made the first time they're mailed."""
+        column, value = ("user_id", user_id) if user_id else ("email", address)
+        row = dbm.query(f"SELECT id, token FROM calendar_attendees WHERE event_id=? AND {column}=?",
+                        (event_id, value), one=True)
+        if row["token"]:
+            return row["token"]
+        token = secrets.token_urlsafe(24)
+        dbm.execute("UPDATE calendar_attendees SET token=? WHERE id=?", (token, row["id"]))
+        return token
+
+    def _photo_bytes(user):
+        found = re.match(r"data:(image/(?:png|jpeg|gif|webp));base64,(.+)$",
+                         user.get("photo_data_url") or "", re.S)
+        if not found:
+            return None
+        try:
+            return found.group(1), base64.b64decode(found.group(2))
+        except ValueError:
+            return None
+
+    def invited(token):
+        """(attendee, event, organizer) for a link, or (None, None, None)."""
+        guest = dbm.query("SELECT * FROM calendar_attendees WHERE token=?", (token,), one=True)
+        if not guest:
+            return None, None, None
+        ev = dbm.query("SELECT * FROM calendar_events WHERE id=?", (guest["event_id"],), one=True)
+        organizer = dbm.query("SELECT * FROM users WHERE id=?", (ev["owner_user_id"],), one=True)
+        return guest, ev, organizer
+
+    @app.route("/invite/<token>", methods=("GET", "POST"))
+    def meeting_invite(token):
+        """No sign-in: the link itself is the key. Opening it changes nothing,
+        because email scanners open links; only the button records an answer."""
+        guest, ev, organizer = invited(token)
+        if not guest:
+            return render_template("invite.html", ev=None), 404
+        if request.method == "POST":
+            answer = request.form.get("answer")
+            if answer not in ("accepted", "declined"):
+                abort(400)
+            dbm.execute("UPDATE calendar_attendees SET response=? WHERE id=?", (answer, guest["id"]))
+            return redirect(url_for("meeting_invite", token=token))
+        zone = pytz.timezone(ev["timezone"])
+        start, end = occurrence_times(ev, date.fromisoformat(ev["start_date"]), zone)
+        when = when_text(start, end, ev["all_day"])
+        if not ev["all_day"]:
+            when += f" ({zone.localize(start).strftime('%Z')})"
+        asked = request.args.get("answer")
+        return render_template(
+            "invite.html", ev=ev, organizer=organizer, guest=guest, token=token, when=when,
+            repeats=repeat_text(ev), links=web_calendar_links(ev),
+            provider=PROVIDERS.get(ev["location_type"], ""), photo=bool(_photo_bytes(organizer)),
+            asked=asked if asked in ("accepted", "declined") else None)
+
+    @app.route("/invite/<token>/invite.ics")
+    def meeting_invite_file(token):
+        guest, ev, organizer = invited(token)
+        if not guest:
+            abort(404)
+        skipped = [r["day"] for r in dbm.query(
+            "SELECT day FROM calendar_marks WHERE event_id=? AND kind='skip'", (ev["id"],))]
+        return Response(build_ics(ev, organizer, skipped), mimetype="text/calendar",
+                        headers={"Content-Disposition": "inline; filename=invite.ics"})
+
+    @app.route("/invite/<token>/photo")
+    def meeting_invite_photo(token):
+        """The organizer's picture; email apps won't show one embedded."""
+        guest, ev, organizer = invited(token)
+        found = guest and _photo_bytes(organizer)
+        if not found:
+            abort(404)
+        return Response(found[1], mimetype=found[0], headers={"X-Content-Type-Options": "nosniff"})
+
     # ------------------------------------------------------------ reminders
 
     def read_reminder():
@@ -814,6 +932,7 @@ def register(app, core):
         if repeat_text(ev) and not one_day:
             when += f"\nRepeats: {repeat_text(ev)}"
         ics = None if one_day else build_ics(ev, g.user, skipped, cancel=cancel)
+        photo = bool(_photo_bytes(g.user))
         for user_id, address in guests:
             member = None
             if user_id:
@@ -822,11 +941,23 @@ def register(app, core):
                     continue
                 address = member["email"]
             total += 1
+            links = None
+            if not cancel:
+                token = guest_token(ev["id"], user_id, None if user_id else address)
+                page = public_url("meeting_invite", token=token)
+                links = {"page": page, "accept": page + "?answer=accepted",
+                         "decline": page + "?answer=declined",
+                         "ics": public_url("meeting_invite_file", token=token),
+                         "photo": public_url("meeting_invite_photo", token=token) if photo else None}
+                if ev["repeat"] == "none":
+                    links.update(web_calendar_links(ev))
+                else:  # Outlook's web link can't carry a repeat
+                    links["google"] = web_calendar_links(ev)["google"]
             sent += 1 if emailer.send_calendar_invite(
                 address, g.user, ev["title"], when, note,
                 where=ev["join_url"] or ev["location"] or PROVIDERS.get(ev["location_type"], ""),
                 details="\n\n".join(x for x in (ev["description"], ev["invite_text"]) if x),
-                respond_url=url_for("login", _external=True) if member else None, ics=ics) else 0
+                links=links, ics=ics) else 0
         return sent, total
 
     def own_event(event_id):
@@ -880,14 +1011,16 @@ def register(app, core):
         # keep each guest's answer unless the time changed
         answers = {(r["user_id"], r["email"]): r["response"] for r in existing}
         reminders = {(r["user_id"], r["email"]): r["reminder_minutes"] for r in existing}
+        tokens = {(r["user_id"], r["email"]): r["token"] for r in existing}
         dbm.execute("DELETE FROM calendar_attendees WHERE event_id=?", (event_id,))
         for user_id, address in guests:
             answer = "invited" if moved else answers.get((user_id, address), "invited")
             dbm.execute(
-                "INSERT INTO calendar_attendees (event_id, user_id, email, response, reminder_minutes) "
-                "VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO calendar_attendees (event_id, user_id, email, response, reminder_minutes, token) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
                 (event_id, user_id, address, answer,
-                 reminders.get((user_id, address), values["reminder_minutes"])))
+                 reminders.get((user_id, address), values["reminder_minutes"]),
+                 tokens.get((user_id, address))))
 
         message = f"{'Task' if kind == 'task' else 'Meeting'} saved."
         if guests and request.form.get("send_email"):

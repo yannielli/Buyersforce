@@ -734,7 +734,8 @@ CREATE TABLE calendar_attendees (
     user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
     email TEXT,
     response TEXT NOT NULL DEFAULT 'invited' CHECK (response IN ('invited','accepted','declined')),
-    reminder_minutes INTEGER
+    reminder_minutes INTEGER,
+    token TEXT
 );
 
 CREATE TABLE calendar_marks (

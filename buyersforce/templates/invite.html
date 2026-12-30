@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Meeting invitation{% endblock %}
+{% block content %}
+<div class="card invite-card">
+{% if not ev %}
+  <h1>This invitation is no longer available</h1>
+  <p>The meeting may have been deleted, or you were removed from it. Please check with the person who invited you.</p>
+{% else %}
+  <div class="invite-who">
+    {% if photo %}<img src="{{ url_for('meeting_invite_photo', token=token) }}" alt="">{% else %}<span class="user-avatar">{{ organizer.name[0] }}</span>{% endif %}
+    <span>{{ organizer.name }} <span class="hint">· {{ organizer.company }}</span><br>invited you to a meeting</span>
+  </div>
+  <h1>{{ ev.title }}</h1>
+  <div class="cal-line"><b>When</b><span>{{ when }}</span></div>
+  {% if repeats %}<div class="cal-line"><b>Repeats</b><span>{{ repeats }}</span></div>{% endif %}
+  {% if ev.location or provider %}<div class="cal-line"><b>Where</b><span>{{ ev.location or provider }}</span></div>{% endif %}
+  {% if ev.join_url %}<p><a class="btn btn-secondary btn-sm" href="{{ ev.join_url }}" target="_blank" rel="noopener noreferrer">Join {{ provider }}</a></p>{% endif %}
+  {% if ev.invite_text %}<div class="cal-line"><b>Invite</b><span>{{ ev.invite_text }}</span></div>{% endif %}
+  {% if ev.description %}<div class="cal-line"><b>Notes</b><span>{{ ev.description }}</span></div>{% endif %}
+
+  <form method="post" class="invite-answer">
+    <p><strong>{% if guest.response == 'invited' %}{{ 'Press the button below to confirm.' if asked else 'Will you attend?' }}{% else %}You {{ guest.response }} this meeting. {{ organizer.name }} can see your answer.{% endif %}</strong></p>
+    <span class="cal-group">
+      {% set pick = asked or (guest.response if guest.response != 'invited' else None) %}
+      <button class="btn {{ 'btn-primary' if pick != 'declined' else 'btn-secondary' }}" name="answer" value="accepted">Accept</button>
+      <button class="btn {{ 'btn-primary' if pick == 'declined' else 'btn-secondary' }}" name="answer" value="declined">Decline</button>
+    </span>
+  </form>
+
+  <p style="margin-bottom:6px;"><strong>Add it to your calendar</strong></p>
+  <span class="cal-group">
+    <a class="btn btn-secondary btn-sm" href="{{ links.google }}" target="_blank" rel="noopener noreferrer">Google Calendar</a>
+    {% if ev.repeat == 'none' %}
+    <a class="btn btn-secondary btn-sm" href="{{ links.outlook }}" target="_blank" rel="noopener noreferrer">Outlook.com</a>
+    <a class="btn btn-secondary btn-sm" href="{{ links.office }}" target="_blank" rel="noopener noreferrer">Outlook (work or school)</a>
+    {% endif %}
+    <a class="btn btn-secondary btn-sm" href="{{ url_for('meeting_invite_file', token=token) }}">Apple / iPhone / other</a>
+  </span>
+{% endif %}
+</div>
+{% endblock %}

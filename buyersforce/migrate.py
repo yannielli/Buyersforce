@@ -119,6 +119,7 @@ def run_migrations():
             _add_vendor_connections_2026_12_29(cur)
             _add_lead_acceptance_2026_12_29(cur)
             _add_calendar_tables_2026_12_30(cur)
+            cur.execute("ALTER TABLE calendar_attendees ADD COLUMN IF NOT EXISTS token TEXT")
     finally:
         con.close()
 

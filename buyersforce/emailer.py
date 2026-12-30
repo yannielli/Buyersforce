@@ -177,22 +177,40 @@ def send_vendor_invite(to_email, sender, vendor_name, message, signup_url, invit
 
 
 def send_calendar_invite(to_email, sender, title, when, note, where="", details="",
-                         respond_url=None, ics=None):
-    """A meeting invitation, change or cancellation from the Calendar. The
-    attached file adds it to Outlook, Google or Apple calendars."""
+                         links=None, ics=None):
+    """A meeting invitation, change or cancellation from the Calendar. links
+    holds the guest's Accept/Decline and add-to-calendar addresses."""
     verb = {"invite": "invited you to", "update": "updated", "cancel": "cancelled"}[note]
     subject = {"invite": "Invitation", "update": "Updated", "cancel": "Cancelled"}[note] + f": {title}"
-    lines = [f"{sender['name']} ({sender['company']}) {verb} \"{title}\".", f"When: {when}"]
-    if where:
-        lines.append(f"Where: {where}")
-    if details:
-        lines.append(details)
-    if respond_url and note != "cancel":
-        lines.append(f"Accept or decline on your BuyersForce calendar: {respond_url}")
-    else:
-        lines.append(f"Reply to this email to reach {sender['name']}.")
+    intro = f"{sender['name']} ({sender['company']}) {verb} \"{title}\"."
+    facts = [f"When: {when}"] + ([f"Where: {where}"] if where else []) + ([details] if details else [])
+    calendars = [("google", "Google Calendar"), ("outlook", "Outlook.com"),
+                 ("office", "Outlook (work or school)"), ("ics", "Apple / iPhone / other")]
+    lines = [intro] + facts
+    esc = html_lib.escape
+    face = ""
+    if links and links.get("photo"):
+        face = (f"<img src=\"{esc(links['photo'])}\" width=\"56\" height=\"56\" alt=\"\" "
+                f"style=\"border-radius:28px; object-fit:cover; display:block; margin-bottom:10px;\">")
+    body = [face, f"<p style=\"font-size:16px;\"><strong>{esc(intro)}</strong></p>"]
+    body += [f"<p style=\"white-space:pre-wrap;\">{esc(x)}</p>" for x in facts]
+    if links:
+        lines += [f"Accept: {links['accept']}", f"Decline: {links['decline']}"]
+        lines += [f"Add to {label}: {links[k]}" for k, label in calendars if links.get(k)]
+        button = ("display:inline-block; padding:10px 22px; margin:0 8px 8px 0; border-radius:8px; "
+                  "text-decoration:none; font-weight:bold; ")
+        body.append(
+            f"<p><a href=\"{esc(links['accept'])}\" style=\"{button}background:#17948f; color:#ffffff;\">Accept</a>"
+            f"<a href=\"{esc(links['decline'])}\" style=\"{button}border:1px solid #bbbbbb; color:#333333;\">Decline</a></p>")
+        body.append("<p style=\"margin-bottom:4px;\">Add to your calendar:</p><p>" + " &nbsp;|&nbsp; ".join(
+            f"<a href=\"{esc(links[k])}\" style=\"color:#0d5f5c;\">{label}</a>"
+            for k, label in calendars if links.get(k)) + "</p>")
+    closing = f"Reply to this email to reach {sender['name']}."
+    lines.append(closing)
+    body.append(f"<p style=\"color:#777777; font-size:13px;\">{esc(closing)}</p>")
     attachments = [{"filename": "invite.ics", "content_bytes": ics}] if ics else None
     return send_email(to_email, subject, "\n\n".join(lines), reply_to=sender["email"],
+                      html="<div style=\"font-family:Arial,sans-serif; font-size:14px;\">" + "".join(body) + "</div>",
                       attachments=attachments)
 
 

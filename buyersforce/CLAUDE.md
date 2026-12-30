@@ -1388,7 +1388,8 @@ Known rough edges worth remembering, not yet fixed:
 - **Calendar (2026-12-30)**, all roles: `calendar_pages.py`, `calendar.html`,
   `calendar.js`. Month/week/day, meetings and tasks, repeats, reminder alarms
   (polled by every open page; nothing fires with BuyersForce closed), emailed
-  invites with .ics, saved meeting links. Meet/Teams/Zoom are pasted links, no
+  invites with .ics, saved meeting links. Emailed guests answer and add to
+  their calendar at the public `/invite/<token>` page (GET changes nothing). Meet/Teams/Zoom are pasted links, no
   connectors yet. Sellers never see an unconnected buyer's name in attendees.
 - Also 2026-12-29: header account links live in a profile drop-down; Discover
   brackets and filters the buyer's current (unarchived Manage) vendors;
