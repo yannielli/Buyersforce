@@ -1524,3 +1524,14 @@ td.row-actions > * { display: inline-block; vertical-align: middle; margin-right
 details.outreach summary { display: inline-flex; list-style: none; }
 details.outreach[open] { flex: 1 1 100%; }
 details.outreach form { margin-top: 12px; }
+.eval-menu { position: relative; align-self: flex-start; margin-left: auto; }
+.eval-menu > summary { list-style: none; cursor: pointer; }
+.eval-menu > summary::-webkit-details-marker { display: none; }
+.eval-menu-panel { position: absolute; right: 0; top: calc(100% + 6px); width: min(520px, calc(100vw - 32px)); max-height: 70vh;
+  overflow-y: auto; z-index: 150; padding: 4px 16px 12px; text-align: left; background: var(--surface-raised);
+  border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: 0 12px 30px rgba(0,0,0,.16); }
+.eval-menu-section { padding: 12px 0; border-bottom: 1px solid var(--gridline); }
+.eval-menu-section:last-child { border-bottom: 0; }
+.eval-menu-title { display: inline-block; font-size: 14px; font-weight: 600; cursor: pointer; }
+.page-header.eval-header { flex-wrap: nowrap; align-items: flex-start; }
+.page-header.eval-header > div:first-child { flex: 1 1 0%; min-width: 0; }

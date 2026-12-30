@@ -791,13 +791,11 @@ document.querySelectorAll("select[data-reveal]").forEach(function (select) {
   });
 });
 
-// Profile drop-down closes on an outside click or Escape.
-(function () {
-  var menu = document.querySelector(".profile-menu");
-  if (!menu) return;
+// Drop-down menus (profile, evaluation settings) close on an outside click or Escape.
+document.querySelectorAll(".profile-menu, .eval-menu").forEach(function (menu) {
   document.addEventListener("click", function (e) { if (!menu.contains(e.target)) menu.open = false; });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") menu.open = false; });
-})();
+});
 
 // Add-vendor / add-deal forms: offer only the people at the company chosen.
 document.querySelectorAll("[data-company-source]").forEach(function (source) {

@@ -8338,8 +8338,13 @@ def buyer_project_detail(project_id):
     else:
         scorecard_initial_mode = "shared"
 
+    # vendor rows for the settings menu's message / invite buttons
+    outreach_vendors = dbm.query(
+        f"SELECT * FROM vendors WHERE id IN ({','.join('?' * len(in_project_ids))}) ORDER BY company_name",
+        tuple(in_project_ids))
+
     return render_template(
-        "buyer/project_detail.html",
+        "buyer/project_detail.html", outreach_vendors=outreach_vendors,
         project=project, project_name=project_name, template=template,
         all_templates=all_templates, shared_templates=shared_templates,
         scorecard_initial_mode=scorecard_initial_mode, any_scores=any_scores,

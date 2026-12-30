@@ -23,39 +23,7 @@
 
 {% set link = vendor_connection(vendor) %}
 <div class="card" style="margin-bottom:18px;">
-  {% if link.invited %}
-  <div class="row-actions" style="justify-content:space-between; margin-bottom:12px;">
-    <span>✅ <strong>You've invited {{ vendor.company_name }} to an evaluation.</strong> Their team can see your name, company, title, email and phone.{% if link.note %}<br><span class="hint">Your message: {{ link.note }}</span>{% endif %}</span>
-    <form method="post" action="{{ url_for('buyer_vendor_connect', vendor_id=vendor.id) }}">
-      <input type="hidden" name="withdraw" value="1"><button class="btn btn-ghost btn-sm" type="submit">Withdraw invitation</button>
-    </form>
-  </div>
-  {% endif %}
-  <div class="row-actions" style="align-items:flex-start;">
-    <details class="outreach">
-      <summary class="btn btn-secondary">✉️ Message vendor</summary>
-      <form method="post" action="{{ url_for('buyer_message_vendor', vendor_id=vendor.id) }}" enctype="multipart/form-data">
-        <div class="field"><label>Your message</label><textarea name="body" rows="3" required></textarea></div>
-        {% if link.has_account %}
-        <div class="field"><label>Attach a file <span class="hint">(optional, up to 10MB)</span></label><input type="file" name="attachment"></div>
-        {% else %}
-        {% include "buyer/_vendor_email_field.html" %}
-        {% endif %}
-        <button class="btn btn-primary btn-sm" type="submit">Send message</button>
-      </form>
-    </details>
-    {% if not link.invited %}
-    <details class="outreach">
-      <summary class="btn btn-primary">Invite vendor to evaluation</summary>
-      <form method="post" action="{{ url_for('buyer_vendor_connect', vendor_id=vendor.id) }}">
-        <p class="hint">Starts a sales lead with {{ vendor.company_name }} and shares your name, company, title, email and phone with them.</p>
-        <div class="field"><label>Your message (optional)</label><textarea name="note" rows="3" maxlength="1000" placeholder="We'd like {{ vendor.company_name }} to take part in an evaluation for consideration as a vendor."></textarea></div>
-        {% if not link.has_account %}{% include "buyer/_vendor_email_field.html" %}{% endif %}
-        <button class="btn btn-primary btn-sm" type="submit">Send invitation</button>
-      </form>
-    </details>
-    {% endif %}
-  </div>
+  {% include "buyer/_vendor_outreach.html" %}
 </div>
 
 {% if not is_claimed %}

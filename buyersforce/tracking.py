@@ -317,7 +317,9 @@ def register(app, core):
         vendor = dbm.query("SELECT * FROM vendors WHERE id=?", (vendor_id,), one=True)
         if not vendor:
             abort(404)
-        back = redirect(url_for("buyer_vendor", vendor_id=vendor_id))
+        nxt = field("next")
+        back = redirect(nxt if nxt.startswith("/app/buyer/evaluations/")
+                        else url_for("buyer_vendor", vendor_id=vendor_id))
         key = (g.user["id"], vendor_id)
         if request.form.get("withdraw"):
             dbm.execute("DELETE FROM vendor_connections WHERE buyer_user_id=? AND vendor_id=?", key)
