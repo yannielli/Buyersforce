@@ -510,7 +510,7 @@ def register(app, core):
             if not vendor and not dbm.query(
                     "SELECT 1 FROM vendor_requests WHERE requested_by_user_id=? "
                     "AND LOWER(TRIM(company_name))=LOWER(?)", (g.user["id"], name), one=True):
-                flash(f"{name} isn't on BuyersForce yet. Click \"Request it be added\" before saving.", "error")
+                flash(f"{name} isn't on BuyersForce yet. Click \"Request vendor be added\", then save.", "error")
                 return redirect(url_for("buyer_manage", add=1, vendor=name))
             record_id = dbm.execute(
                 "INSERT INTO vendor_records (owner_user_id, vendor_id, vendor_name, product, "
@@ -541,7 +541,7 @@ def register(app, core):
     @app.route("/app/buyer/manage/request-vendor", methods=("POST",))
     @core.role_required("buyer")
     def buyer_manage_request_vendor():
-        """"Request it be added", sent from the add-vendor form without leaving it."""
+        """"Request vendor be added", sent from the add-vendor form without leaving it."""
         name, website = field("company_name", 120), field("website", 300)
         if not name:
             return {"ok": False, "message": "Type the vendor's name first."}

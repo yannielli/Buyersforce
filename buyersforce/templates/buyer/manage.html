@@ -20,10 +20,10 @@
       <div class="field"><label>Product or service</label><input type="text" name="product"></div>
     </div>
     <div class="vendor-request field" id="vendorRequest" data-url="{{ url_for('buyer_manage_request_vendor') }}" hidden>
-      <span><strong data-name></strong> isn't on BuyersForce yet. Request it be added before saving. <span class="required-asterisk">*</span></span>
+      <span><strong data-name></strong> isn't on BuyersForce yet. Request vendor be added before saving. <span class="required-asterisk">*</span></span>
       <div class="vendor-request-row">
         <input type="text" id="vendorRequestSite" placeholder="Their website (optional)" aria-label="Vendor website">
-        <button type="button" class="btn btn-secondary btn-sm">Request it be added</button>
+        <button type="button" class="btn btn-sienna btn-sm">Request vendor be added</button>
       </div>
       <span class="hint" role="status" data-status></span>
     </div>
@@ -101,7 +101,7 @@
   // checked once the name is finished, not on every keystroke
   input.addEventListener('change', function () {
     var same = input.value.trim().toLowerCase() === requested;
-    if (!same) { button.disabled = false; status.textContent = ''; }
+    if (!same) { button.disabled = false; status.textContent = ''; box.classList.remove('needs-request'); }
     check();
   });
   // Save waits until an unlisted vendor has been requested.
@@ -110,7 +110,8 @@
     if (!name || known.indexOf(name) !== -1 || name === requested) return;
     e.preventDefault();
     check();
-    status.textContent = 'Click "Request it be added" before saving.';
+    box.classList.add('needs-request');
+    status.textContent = 'Not saved yet. Click "Request vendor be added", then click "Save vendor".';
     box.scrollIntoView({ block: 'center' });
     button.focus();
   });
@@ -130,7 +131,7 @@
       .then(function (d) {
         status.textContent = d.message;
         button.disabled = d.ok;
-        if (d.ok) requested = name.toLowerCase();
+        if (d.ok) { requested = name.toLowerCase(); box.classList.remove('needs-request'); }
       })
       .catch(function () { status.textContent = "That didn't send. Try again."; button.disabled = false; });
   });

@@ -1539,3 +1539,9 @@ details.outreach form { margin-top: 12px; }
 .vendor-request[hidden] { display: none; }
 .vendor-request-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
 .vendor-request-row input { flex: 1; min-width: 220px; }
+.btn-sienna { background: #a6431f; border-color: #a6431f; color: #fff; }
+.btn-sienna:hover { background: #8c3819; border-color: #8c3819; }
+.btn-sienna:disabled { opacity: .55; cursor: default; }
+.vendor-request.needs-request { border: 2px solid var(--critical); background: var(--critical-tint); }
+.vendor-request.needs-request [data-status] { color: var(--critical-ink); font-weight: 700; font-size: 14px; }
+.vendor-request.needs-request .btn-sienna { outline: 3px solid var(--critical); outline-offset: 2px; }
