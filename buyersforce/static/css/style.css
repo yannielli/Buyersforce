@@ -1535,3 +1535,7 @@ details.outreach form { margin-top: 12px; }
 .eval-menu-title { display: inline-block; font-size: 14px; font-weight: 600; cursor: pointer; }
 .page-header.eval-header { flex-wrap: nowrap; align-items: flex-start; }
 .page-header.eval-header > div:first-child { flex: 1 1 0%; min-width: 0; }
+.vendor-request { padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: 10px; font-size: 14px; }
+.vendor-request[hidden] { display: none; }
+.vendor-request-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
+.vendor-request-row input { flex: 1; min-width: 220px; }

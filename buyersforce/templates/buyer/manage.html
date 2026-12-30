@@ -15,10 +15,17 @@
     <div class="form-row">
       <div class="field"><label>Vendor</label>
         <input type="text" name="vendor_name" list="vendorNames" required data-company-source value="{{ prefill }}" placeholder="Start typing, or enter any name" autocomplete="off">
-        <div class="hint">Not listed? Type the name and save, then request it be added from the vendor's page.</div>
         <datalist id="vendorNames">{% for n in vendor_names %}<option value="{{ n }}">{% endfor %}</datalist>
       </div>
       <div class="field"><label>Product or service</label><input type="text" name="product"></div>
+    </div>
+    <div class="vendor-request field" id="vendorRequest" data-url="{{ url_for('buyer_manage_request_vendor') }}" hidden>
+      <span><strong data-name></strong> isn't on BuyersForce yet. You can still add it here.</span>
+      <div class="vendor-request-row">
+        <input type="text" id="vendorRequestSite" placeholder="Their website (optional)" aria-label="Vendor website">
+        <button type="button" class="btn btn-secondary btn-sm">Request it be added</button>
+      </div>
+      <span class="hint" role="status" data-status></span>
     </div>
     <div class="form-row">
       <div class="field"><label>Contract start date</label><input type="date" name="start_date" required></div>
@@ -76,4 +83,38 @@
 {% else %}
 <div class="card empty-state"><div class="icon">📄</div>{{ 'Nothing archived.' if archived else 'No vendors yet. Add the ones you have under contract.' }}</div>
 {% endif %}
+<script>
+(function () {
+  var box = document.getElementById('vendorRequest');
+  var input = document.querySelector('input[name="vendor_name"]');
+  var site = document.getElementById('vendorRequestSite');
+  var button = box.querySelector('button');
+  var status = box.querySelector('[data-status]');
+  var known = {{ vendor_names|tojson }}.map(function (n) { return n.trim().toLowerCase(); });
+
+  function check() {
+    var name = input.value.trim();
+    box.hidden = !name || known.indexOf(name.toLowerCase()) !== -1;
+    box.querySelector('[data-name]').textContent = name;
+  }
+  // checked once the name is finished, not on every keystroke
+  input.addEventListener('change', function () { button.disabled = false; status.textContent = ''; check(); });
+  input.addEventListener('input', function () {
+    if (known.indexOf(input.value.trim().toLowerCase()) !== -1) box.hidden = true;
+  });
+  site.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); button.click(); } });
+  button.addEventListener('click', function () {
+    var data = new FormData();
+    data.append('company_name', input.value.trim());
+    data.append('website', site.value.trim());
+    button.disabled = true;
+    status.textContent = 'Sending…';
+    fetch(box.dataset.url, { method: 'POST', body: data })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { status.textContent = d.message; button.disabled = d.ok; })
+      .catch(function () { status.textContent = "That didn't send. Try again."; button.disabled = false; });
+  });
+  check();
+})();
+</script>
 {% endblock %}

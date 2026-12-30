@@ -5704,6 +5704,52 @@ def buyer_discover():
     )
 
 
+def submit_vendor_referral(admin, company_name, website="", segments=(), company_size=None,
+                           founded_year=None, hq_location="", contact_name="", contact_email="",
+                           contact_phone="", notes=""):
+    """A buyer asking for a company to be added: a message to the admin plus
+    the pending request. Returns the thread it was sent on."""
+    thread = get_or_create_direct_thread(g.user["id"], admin["id"])
+    ensure_contact(g.user["id"], contact_user_id=admin["id"])
+    ensure_contact(admin["id"], contact_user_id=g.user["id"])
+
+    summary_lines = [
+        f"New vendor suggestion: {company_name}" + (f" ({website})" if website else ""),
+        "Status: Pending BuyersForce review & approval",
+    ]
+    if segments:
+        summary_lines.append(f"Segments: {', '.join(segments)}")
+    if company_size:
+        summary_lines.append(f"Company size: {company_size}")
+    if founded_year:
+        summary_lines.append(f"Founded: {founded_year}")
+    if hq_location:
+        summary_lines.append(f"HQ: {hq_location}")
+    if contact_name or contact_email or contact_phone:
+        summary_lines.append(
+            f"Contact: {contact_name or '—'} · {contact_email or '—'} · {contact_phone or '—'}"
+        )
+    if notes:
+        summary_lines.append(f"Notes: {notes}")
+    suggestion_body = "\n".join(summary_lines)
+    dbm.execute(
+        "INSERT INTO messages (thread_id, sender_user_id, body) VALUES (?, ?, ?)",
+        (thread["id"], g.user["id"], suggestion_body),
+    )
+    notify_new_message(thread["id"], g.user["id"], suggestion_body)
+
+    dbm.execute(
+        "INSERT INTO vendor_requests (kind, requested_by_user_id, company_name, website, "
+        "proposed_segments, company_size, founded_year, hq_location, contact_name, "
+        "contact_email, contact_phone, notes, thread_id) "
+        "VALUES ('buyer_referral', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (g.user["id"], company_name, website, ",".join(segments), company_size, founded_year,
+         hq_location, contact_name, contact_email, contact_phone, notes, thread["id"]),
+    )
+    log_activity(g.user["id"], f"suggested a vendor ({company_name})")
+    return thread
+
+
 @app.route("/app/buyer/vendors/suggest", methods=("GET", "POST"))
 @role_required("buyer")
 def suggest_vendor():
@@ -5731,44 +5777,9 @@ def suggest_vendor():
             flash("Vendor suggestions aren't set up yet — there's no BuyersForce admin account to reach.", "error")
             return redirect(url_for("suggest_vendor"))
 
-        thread = get_or_create_direct_thread(g.user["id"], admin["id"])
-        ensure_contact(g.user["id"], contact_user_id=admin["id"])
-        ensure_contact(admin["id"], contact_user_id=g.user["id"])
-
-        summary_lines = [
-            f"New vendor suggestion: {company_name} ({website})",
-            "Status: Pending BuyersForce review & approval",
-        ]
-        if segments:
-            summary_lines.append(f"Segments: {', '.join(segments)}")
-        if company_size:
-            summary_lines.append(f"Company size: {company_size}")
-        if founded_year:
-            summary_lines.append(f"Founded: {founded_year}")
-        if hq_location:
-            summary_lines.append(f"HQ: {hq_location}")
-        if contact_name or contact_email or contact_phone:
-            summary_lines.append(
-                f"Contact: {contact_name or '—'} · {contact_email or '—'} · {contact_phone or '—'}"
-            )
-        if notes:
-            summary_lines.append(f"Notes: {notes}")
-        suggestion_body = "\n".join(summary_lines)
-        dbm.execute(
-            "INSERT INTO messages (thread_id, sender_user_id, body) VALUES (?, ?, ?)",
-            (thread["id"], g.user["id"], suggestion_body),
-        )
-        notify_new_message(thread["id"], g.user["id"], suggestion_body)
-
-        dbm.execute(
-            "INSERT INTO vendor_requests (kind, requested_by_user_id, company_name, website, "
-            "proposed_segments, company_size, founded_year, hq_location, contact_name, "
-            "contact_email, contact_phone, notes, thread_id) "
-            "VALUES ('buyer_referral', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (g.user["id"], company_name, website, ",".join(segments), company_size, founded_year,
-             hq_location, contact_name, contact_email, contact_phone, notes, thread["id"]),
-        )
-        log_activity(g.user["id"], f"suggested a vendor ({company_name})")
+        thread = submit_vendor_referral(
+            admin, company_name, website, segments, company_size, founded_year, hq_location,
+            contact_name, contact_email, contact_phone, notes)
         flash(
             f"Thanks! {company_name} is now pending BuyersForce review & approval -- "
             f"nothing goes live until an admin signs off, and you'll hear back right here.",

@@ -532,6 +532,25 @@ def register(app, core):
             show_add=bool(request.args.get("add")),
         )
 
+    @app.route("/app/buyer/manage/request-vendor", methods=("POST",))
+    @core.role_required("buyer")
+    def buyer_manage_request_vendor():
+        """"Request it be added", sent from the add-vendor form without leaving it."""
+        name, website = field("company_name", 120), field("website", 300)
+        if not name:
+            return {"ok": False, "message": "Type the vendor's name first."}
+        if directory_vendor(name):
+            return {"ok": True, "message": f"{name} is already on BuyersForce."}
+        if dbm.query("SELECT 1 FROM vendor_requests WHERE requested_by_user_id=? AND status='pending' "
+                     "AND LOWER(TRIM(company_name))=LOWER(?)", (g.user["id"], name), one=True):
+            return {"ok": True, "message": f"You've already requested {name}. It's waiting for review."}
+        admin = core.get_admin_user()
+        if not admin:
+            return {"ok": False, "message": "Requests aren't set up yet."}
+        core.submit_vendor_referral(admin, name, website,
+                                    notes="Sent while adding this vendor on the Manage page.")
+        return {"ok": True, "message": f"Request sent for {name}. Keep filling in the form and save."}
+
     @app.route("/app/buyer/manage/<int:item_id>", methods=("GET", "POST"))
     @core.role_required("buyer")
     def buyer_manage_record(item_id):
