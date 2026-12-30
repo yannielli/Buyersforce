@@ -1620,3 +1620,5 @@ details.outreach form { margin-top: 12px; }
 .invite-who { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .invite-who img { width: 56px; height: 56px; border-radius: 999px; object-fit: cover; }
 .invite-answer { margin: 18px 0; }
+.cal-line .cal-rsvp-accepted { color: #0ca30c; font-weight: 700; }
+.cal-line .cal-rsvp-declined { color: #e81c1c; font-weight: 700; }

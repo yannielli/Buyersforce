@@ -354,7 +354,15 @@
       body.appendChild(link);
     }
     line("Invite", item.invite_text);
-    line("Attendees", (item.guests || []).map((x) => `${x.name} (${x.response})`).join("\n"));
+    if ((item.guests || []).length) {
+      const list = line("Attendees", " ").querySelector("span");
+      list.textContent = "";
+      item.guests.forEach((x) => {
+        const row = el("div", `${x.name} `);
+        row.appendChild(el("span", `(${x.response})`, `cal-rsvp-${x.response}`));
+        list.appendChild(row);
+      });
+    }
     line("Notes", item.description);
 
     if (item.source === "event") {
