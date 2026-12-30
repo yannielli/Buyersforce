@@ -20,6 +20,7 @@
       {% if weekend_busy and not seven %}<span class="hint">Weekend shown: something is on it</span>
       {% else %}<a class="cal-pill" href="{{ url_for(request.endpoint, view=view, date=anchor.isoformat(), days=None if seven else '7') }}">{{ 'Mon–Fri' if seven else 'Show weekends' }}</a>{% endif %}
     {% endif %}
+    <button type="button" class="btn btn-secondary btn-sm" data-sync>Sync to my calendar</button>
     <button type="button" class="btn btn-secondary btn-sm" data-new="task">+ Task</button>
     <button type="button" class="btn btn-primary btn-sm" data-new="meeting">+ Meeting</button>
   </div>
@@ -219,6 +220,24 @@
         {% for name, hex in colors %}<label title="{{ name|capitalize }}"><input type="radio" name="color" value="{{ name }}" {{ 'checked' if loop.first }} aria-label="{{ name|capitalize }}"><span style="background:{{ hex }}"></span></label>{% endfor %}
       </div></div>
   </form>
+</dialog>
+
+<dialog class="mp-dialog cal-dialog" id="calSync" aria-labelledby="calSyncTitle">
+  <h3 id="calSyncTitle">Sync to my calendar</h3>
+  <p>See your BuyersForce meetings and tasks in Outlook, Google or Apple Calendar. You only set this up once.</p>
+  <div class="field">
+    <label for="calFeedUrl">Your private link</label>
+    <input type="text" id="calFeedUrl" readonly value="Getting your link…">
+  </div>
+  <p><button type="button" class="btn btn-primary btn-sm" id="calFeedCopy">Copy link</button></p>
+  <p><strong>Google Calendar:</strong> <a href="https://calendar.google.com/calendar/r/settings/addbyurl" target="_blank" rel="noopener noreferrer">open "Add by URL"</a>, paste the link, click Add calendar.</p>
+  <p><strong>Outlook:</strong> in Calendar, choose Add calendar, then Subscribe from web, and paste the link.</p>
+  <p><strong>Apple / iPhone:</strong> <a id="calFeedApple" href="#">add to Apple Calendar</a>, then confirm Subscribe.</p>
+  <p class="hint">Updates can take several hours to show, especially in Google. It is one-way: changes made in your other calendar don't come back to BuyersForce. Anyone with this link can see your calendar, so don't share it.</p>
+  <div class="mp-dialog-actions">
+    <button type="button" class="btn btn-ghost btn-sm" id="calFeedReset">Get a new link</button>
+    <button type="button" class="btn btn-secondary btn-sm" data-close>Close</button>
+  </div>
 </dialog>
 
 <dialog class="mp-dialog cal-dialog" id="calView" aria-labelledby="calViewTitle">

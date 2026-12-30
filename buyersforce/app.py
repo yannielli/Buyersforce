@@ -536,7 +536,8 @@ PROFILE_REQUIRED_FIELDS = (
 # and the completion screen itself. Everything else redirects a buyer or
 # seller with a missing required field to complete_profile.
 PROFILE_EXEMPT_ENDPOINTS = {"static", "landing", "login", "logout", "signup", "accept_invite", "complete_profile",
-                            "meeting_invite", "meeting_invite_file", "meeting_invite_photo"}
+                            "meeting_invite", "meeting_invite_file", "meeting_invite_photo",
+                            "calendar_feed"}
 
 
 def profile_is_complete(user):

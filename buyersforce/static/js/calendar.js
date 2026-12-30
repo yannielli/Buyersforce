@@ -430,6 +430,33 @@
   });
   viewBox.addEventListener("click", (e) => { if (e.target === viewBox) viewBox.close(); });
 
+  // the private "subscribe" link for other calendar apps
+  const sync = document.getElementById("calSync");
+  const feedUrl = document.getElementById("calFeedUrl");
+  const feedCopy = document.getElementById("calFeedCopy");
+  const feedApple = document.getElementById("calFeedApple");
+  async function loadFeed(reset) {
+    const body = new FormData();
+    if (reset) body.set("reset", "1");
+    try {
+      const res = await (await fetch("/app/calendar/feed", { method: "POST", body })).json();
+      feedUrl.value = res.ok ? res.url : res.message;
+      if (res.ok) feedApple.href = res.webcal; else feedApple.removeAttribute("href");
+    } catch (err) {
+      feedUrl.value = "Couldn't get your link. Please try again.";
+    }
+  }
+  document.querySelector("[data-sync]").addEventListener("click", () => { sync.showModal(); loadFeed(false); });
+  feedCopy.addEventListener("click", async () => {
+    feedUrl.select();
+    try { await navigator.clipboard.writeText(feedUrl.value); } catch (err) { document.execCommand("copy"); }
+    feedCopy.textContent = "Copied";
+    setTimeout(() => { feedCopy.textContent = "Copy link"; }, 2000);
+  });
+  document.getElementById("calFeedReset").addEventListener("click", () => {
+    if (confirm("Get a new link? Calendars using the old one will stop updating.")) loadFeed(true);
+  });
+
   // open week and day views at the start of the working day
   const hours = document.querySelector(".cal-hours");
   if (hours) hours.scrollTop = hours.querySelector(".cal-hour").offsetHeight * Number(hours.dataset.scrollHour) - 10;

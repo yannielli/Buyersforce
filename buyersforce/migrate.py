@@ -120,6 +120,12 @@ def run_migrations():
             _add_lead_acceptance_2026_12_29(cur)
             _add_calendar_tables_2026_12_30(cur)
             cur.execute("ALTER TABLE calendar_attendees ADD COLUMN IF NOT EXISTS token TEXT")
+            cur.execute(
+                """CREATE TABLE IF NOT EXISTS calendar_feeds (
+                    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                    token TEXT NOT NULL UNIQUE
+                )"""
+            )
     finally:
         con.close()
 

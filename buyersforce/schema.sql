@@ -1,6 +1,7 @@
 -- BuyersForce schema (PostgreSQL)
 
 DROP TABLE IF EXISTS calendar_marks CASCADE;
+DROP TABLE IF EXISTS calendar_feeds CASCADE;
 DROP TABLE IF EXISTS calendar_attendees CASCADE;
 DROP TABLE IF EXISTS calendar_events CASCADE;
 DROP TABLE IF EXISTS meeting_rooms CASCADE;
@@ -743,6 +744,11 @@ CREATE TABLE calendar_marks (
     day TEXT NOT NULL,
     kind TEXT NOT NULL CHECK (kind IN ('skip','done')),
     PRIMARY KEY (event_id, day, kind)
+);
+
+CREATE TABLE calendar_feeds (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    token TEXT NOT NULL UNIQUE
 );
 
 CREATE TABLE meeting_rooms (

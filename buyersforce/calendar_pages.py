@@ -259,6 +259,42 @@ def build_ics(ev, organizer, skipped=(), cancel=False, only_day=None):
     return ("\r\n".join(_ics_fold(x) for x in lines) + "\r\n").encode("utf-8")
 
 
+def feed_file(items, zone):
+    """Everything on one person's calendar, for Outlook, Google or Apple to
+    subscribe to. Each date is its own entry, so repeats, removed dates and
+    time zones arrive exactly as BuyersForce shows them."""
+    def utc(dt):
+        return f"{zone.localize(dt).astimezone(pytz.UTC):%Y%m%dT%H%M%SZ}"
+
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//BuyersForce//Calendar//EN",
+             "METHOD:PUBLISH", "X-WR-CALNAME:BuyersForce",
+             "REFRESH-INTERVAL;VALUE=DURATION:PT15M", "X-PUBLISHED-TTL:PT15M"]
+    stamp = f"{datetime.utcnow():%Y%m%dT%H%M%SZ}"
+    for item in items:
+        title = item["title"]
+        if item["kind"] == "task" and item["source"] == "event":
+            title = f"{'Done' if item.get('done') else 'Task'}: {title}"
+        if item["all_day"]:
+            times = [f"DTSTART;VALUE=DATE:{item['start']:%Y%m%d}",
+                     f"DTEND;VALUE=DATE:{item['end'].date() + timedelta(days=1):%Y%m%d}"]
+        else:
+            times = [f"DTSTART:{utc(item['start'])}", f"DTEND:{utc(item['end'])}"]
+        place = item.get("join_url") or item.get("location") or item.get("provider")
+        organizer = item.get("organizer")
+        notes = "\n\n".join(x for x in (
+            item.get("description"), item.get("invite_text"),
+            f"Organized by {organizer}" if organizer and organizer != "You" else "") if x)
+        lines += ["BEGIN:VEVENT", f"UID:bf-{item['key']}@buyersforce.io", f"DTSTAMP:{stamp}", *times,
+                  f"SUMMARY:{_ics_escape(title)}"]
+        if place:
+            lines.append(f"LOCATION:{_ics_escape(place)}")
+        if notes:
+            lines.append(f"DESCRIPTION:{_ics_escape(notes)}")
+        lines.append("END:VEVENT")
+    lines.append("END:VCALENDAR")
+    return ("\r\n".join(_ics_fold(x) for x in lines) + "\r\n").encode("utf-8")
+
+
 # ---------------------------------------------------------------- layout
 
 def lay_out(blocks):
@@ -772,6 +808,40 @@ def register(app, core):
         if not found:
             abort(404)
         return Response(found[1], mimetype=found[0], headers={"X-Content-Type-Options": "nosniff"})
+
+    # ------------------------------------------------------------ subscribe link
+
+    @app.route("/app/calendar/feed", methods=("POST",))
+    @core.login_required
+    def calendar_feed_link():
+        """This person's private subscribe address, made on first use.
+        "reset" swaps it for a new one, which cuts off the old."""
+        if g.impersonating:
+            return fail("Only the account's owner can get this link.")
+        row = dbm.query("SELECT token FROM calendar_feeds WHERE user_id=?", (g.user["id"],), one=True)
+        token = row and row["token"]
+        if not token or request.form.get("reset"):
+            token = secrets.token_urlsafe(24)
+            dbm.execute("INSERT INTO calendar_feeds (user_id, token) VALUES (?, ?) "
+                        "ON CONFLICT (user_id) DO UPDATE SET token=EXCLUDED.token RETURNING user_id",
+                        (g.user["id"], token))
+        url = public_url("calendar_feed", token=token)
+        return jsonify({"ok": True, "url": url, "webcal": "webcal://" + url.split("://", 1)[1]})
+
+    @app.route("/calendar/feed/<token>.ics")
+    def calendar_feed(token):
+        """No sign-in, because calendar apps can't: the link is the key.
+        Read-only, from two months back to a year and a bit ahead."""
+        user = dbm.query("SELECT u.* FROM calendar_feeds f JOIN users u ON u.id = f.user_id "
+                         "WHERE f.token=? AND u.account_status='active'", (token,), one=True)
+        if not user:
+            abort(404)
+        g.user = user  # show exactly what this person's own calendar shows
+        items = collect(today() - timedelta(days=60), today() + timedelta(days=400), request_rows()[0], False)
+        items = [i for i in items if i.get("mine") or i.get("response") != "declined"]
+        return Response(feed_file(items, viewer_tz()), mimetype="text/calendar",
+                        headers={"Content-Disposition": "inline; filename=buyersforce.ics",
+                                 "Cache-Control": "private, no-store"})
 
     # ------------------------------------------------------------ reminders
 
