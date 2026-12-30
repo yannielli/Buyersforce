@@ -196,7 +196,7 @@
     <label class="cal-check" data-meeting><input type="checkbox" name="send_email" value="1" checked> Email an invitation to the attendees</label>
 
     <div class="field" data-meeting><label for="calWhere">Online meeting (Google Meet, Teams or Zoom)</label>
-      <select id="calWhere" name="location_type"><option value="place">Not online: in person or by phone</option>{% for key, label in providers.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+      <select id="calWhere" name="location_type"><option value="place">Select one</option>{% for key, label in providers.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
     <div class="field" data-meeting data-place><label for="calPlace">In-person location or phone number</label>
       <input id="calPlace" type="text" name="location" maxlength="300" placeholder="Type an address, room or phone number (optional)"></div>
     <div data-meeting data-online hidden>
