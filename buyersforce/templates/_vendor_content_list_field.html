@@ -10,6 +10,7 @@
    as _picklist_field.html. Vars: content_list_label, content_list_add_heading,
    content_list_hint, content_list_items, content_list_add_endpoint,
    content_list_delete_endpoint, content_list_delete_arg,
+   content_list_edit_endpoint (takes the same id argument),
    content_list_url_placeholder, content_list_body_placeholder,
    content_list_empty_hint. #}
 <div class="section-title" style="margin-top:30px;"><h2>{{ content_list_label }}</h2></div>
@@ -26,10 +27,20 @@
           <p style="font-size:13.5px; margin:4px 0 0;">{{ item.body }}</p>
           {% endif %}
         </div>
-        <form method="post" action="{{ url_for(content_list_delete_endpoint, **{content_list_delete_arg: item.id}) }}">
-          <button class="btn btn-ghost btn-sm" type="submit">Remove</button>
-        </form>
+        {% set edit_id = 'edit-' ~ content_list_delete_arg ~ '-' ~ item.id %}
+        <div style="display:flex; flex-direction:column; align-items:stretch;">
+          <button class="btn btn-ghost btn-sm" type="button" data-edit-contact="{{ edit_id }}">Edit</button>
+          <form method="post" action="{{ url_for(content_list_delete_endpoint, **{content_list_delete_arg: item.id}) }}">
+            <button class="btn btn-ghost btn-sm" type="submit">Remove</button>
+          </form>
+        </div>
       </div>
+      <form id="{{ edit_id }}" method="post" action="{{ url_for(content_list_edit_endpoint, **{content_list_delete_arg: item.id}) }}" style="margin-top:12px;" hidden>
+        <div class="field"><label>Title</label><input type="text" name="title" required value="{{ item.title }}"></div>
+        <div class="field"><label>Link</label><input type="url" name="url" value="{{ item.url }}"></div>
+        <div class="field"><label>Or write it up</label><textarea name="body">{{ item.body }}</textarea></div>
+        <button class="btn btn-primary btn-sm" type="submit">Save changes</button>
+      </form>
     </div>
     {% else %}
     <div class="card empty-state"><div class="icon">📣</div>{{ content_list_empty_hint }}</div>

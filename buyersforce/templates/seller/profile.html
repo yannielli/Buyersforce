@@ -291,11 +291,22 @@
           <h4>{{ l.name }}</h4>
           {% if l.pricing_model %}<span class="price">{{ l.pricing_model }}</span>{% endif %}
         </div>
-        <form method="post" action="{{ url_for('seller_listing_delete', listing_id=l.id) }}">
-          <button class="btn btn-ghost btn-sm" type="submit">Remove</button>
-        </form>
+        <div style="display:flex; flex-direction:column; align-items:stretch;">
+          <button class="btn btn-ghost btn-sm" type="button" data-edit-contact="edit-listing-{{ l.id }}">Edit</button>
+          <form method="post" action="{{ url_for('seller_listing_delete', listing_id=l.id) }}">
+            <button class="btn btn-ghost btn-sm" type="submit">Remove</button>
+          </form>
+        </div>
       </div>
+      {% if l.description %}<p style="font-size:13.5px;">{{ l.description }}</p>{% endif %}
       <ul class="listing-feats">{% for f in l.features %}<li>{{ f }}</li>{% endfor %}</ul>
+      <form id="edit-listing-{{ l.id }}" method="post" action="{{ url_for('seller_listing_edit', listing_id=l.id) }}" style="margin-top:12px;" hidden>
+        <div class="field"><label>Product name</label><input type="text" name="name" required value="{{ l.name }}"></div>
+        <div class="field"><label>Pricing model</label><input type="text" name="pricing_model" value="{{ l.pricing_model }}"></div>
+        <div class="field"><label>Short description</label><textarea name="description">{{ l.description }}</textarea></div>
+        <div class="field"><label>Key features (one per line)</label><textarea name="features" style="min-height:110px;">{{ l.features|join('\n') }}</textarea></div>
+        <button class="btn btn-primary btn-sm" type="submit">Save changes</button>
+      </form>
     </div>
     {% else %}
     <div class="card empty-state"><div class="icon">📦</div>No listings yet — add your first product.</div>
@@ -321,6 +332,7 @@
 {% set content_list_items = announcements %}
 {% set content_list_add_endpoint = "seller_announcement_new" %}
 {% set content_list_delete_endpoint = "seller_announcement_delete" %}
+{% set content_list_edit_endpoint = "seller_announcement_edit" %}
 {% set content_list_delete_arg = "announcement_id" %}
 {% set content_list_url_placeholder = "Link to the announcement on your site" %}
 {% set content_list_body_placeholder = "e.g. We just shipped SSO support for all Enterprise plans." %}
@@ -333,6 +345,7 @@
 {% set content_list_items = awards %}
 {% set content_list_add_endpoint = "seller_award_new" %}
 {% set content_list_delete_endpoint = "seller_award_delete" %}
+{% set content_list_edit_endpoint = "seller_award_edit" %}
 {% set content_list_delete_arg = "award_id" %}
 {% set content_list_url_placeholder = "Link to the award or recognition" %}
 {% set content_list_body_placeholder = "e.g. Named a Leader in the 2026 XYZ Report." %}

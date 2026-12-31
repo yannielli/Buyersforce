@@ -9768,6 +9768,66 @@ def seller_listing_new():
     return redirect(url_for("seller_profile", tab="products"))
 
 
+@app.route("/app/seller/listings/<int:listing_id>/edit", methods=("POST",))
+@role_required("seller")
+def seller_listing_edit(listing_id):
+    vendor = seller_vendor(g.user)
+    if not vendor:
+        abort(403)
+    listing = dbm.query(
+        "SELECT * FROM listings WHERE id=? AND vendor_id=?", (listing_id, vendor["id"]), one=True
+    )
+    if not listing:
+        abort(404)
+    name = request.form.get("name", "").strip()
+    if not name:
+        flash("Give the product a name.", "error")
+    else:
+        dbm.execute(
+            "UPDATE listings SET name=?, description=?, pricing_model=? WHERE id=?",
+            (name, request.form.get("description", "").strip(),
+             request.form.get("pricing_model", "").strip(), listing_id),
+        )
+        dbm.execute("DELETE FROM listing_features WHERE listing_id=?", (listing_id,))
+        for feat in request.form.get("features", "").split("\n"):
+            if feat.strip():
+                dbm.execute(
+                    "INSERT INTO listing_features (listing_id, feature_text) VALUES (?, ?)",
+                    (listing_id, feat.strip()),
+                )
+        flash("Listing saved.", "success")
+    return redirect(url_for("seller_profile", tab="products"))
+
+
+def _edit_vendor_content(table, item_id):
+    """Save an edited announcement or award. `table` is never user input."""
+    vendor = seller_vendor(g.user)
+    if not vendor:
+        abort(403)
+    if not dbm.query(f"SELECT 1 FROM {table} WHERE id=? AND vendor_id=?", (item_id, vendor["id"]), one=True):
+        abort(404)
+    kind, title, url, body, error = _validate_announcement_or_award_form(request.form)
+    if error:
+        flash(error, "error")
+    else:
+        dbm.execute(f"UPDATE {table} SET kind=?, title=?, url=?, body=? WHERE id=?",
+                    (kind, title, url, body, item_id))
+        flash("Saved.", "success")
+    return redirect(url_for("seller_profile", tab="news"))
+
+
+@app.route("/app/seller/announcements/<int:announcement_id>/edit", methods=("POST",))
+@role_required("seller")
+def seller_announcement_edit(announcement_id):
+    return _edit_vendor_content("vendor_announcements", announcement_id)
+
+
+@app.route("/app/seller/awards/<int:award_id>/edit", methods=("POST",))
+@role_required("seller")
+def seller_award_edit(award_id):
+    return _edit_vendor_content("vendor_awards", award_id)
+
+
 @app.route("/app/seller/listings/<int:listing_id>/delete", methods=("POST",))
 @role_required("seller")
 def seller_listing_delete(listing_id):
