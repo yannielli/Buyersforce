@@ -649,6 +649,7 @@ CREATE TABLE messages (
     thread_id INTEGER NOT NULL REFERENCES threads(id),
     sender_user_id INTEGER NOT NULL REFERENCES users(id),
     body TEXT NOT NULL,
+    body_html TEXT,  -- only when formatted; body stays the plain text
     created_at TEXT NOT NULL DEFAULT (to_char(now(), 'YYYY-MM-DD HH24:MI:SS')),
     -- An optional screenshot/file on a reply, same base64 data-URL pattern
     -- support_requests already uses -- lets either side keep attaching

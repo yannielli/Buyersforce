@@ -690,7 +690,12 @@ document.addEventListener("DOMContentLoaded", () => {
         meta.prepend(logo);
       }
       bubble.appendChild(meta);
-      if (m.body) {
+      if (m.body_html) {
+        const body = document.createElement("div");
+        body.className = "msg-body";
+        body.innerHTML = m.body_html; // rebuilt and escaped by the server (richtext.py)
+        bubble.appendChild(body);
+      } else if (m.body) {
         const body = document.createElement("div");
         body.className = "msg-body";
         body.textContent = m.body; // textContent, never innerHTML -- m.body is untrusted user text

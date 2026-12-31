@@ -18,12 +18,14 @@ from flask import (
 )
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.exceptions import HTTPException
+from markupsafe import Markup
 
 import db as dbm
 import calendar_pages
 import tracking
 import emailer
 import ai_assistant
+import richtext
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "buyersforce-dev-secret-key-demo-only")
@@ -1281,7 +1283,17 @@ def _read_uploaded_support_attachment(file_storage):
     return file_storage.filename, mimetype, data_url, len(raw), None
 
 
-def _insert_thread_message(thread_id, sender_id, body, file_storage):
+def _composed_message():
+    """(body, body_html) from a message box. body is always plain text (search,
+    emails and previews use it); body_html is set only if it was formatted."""
+    body_html, plain = richtext.clean(request.form.get("body_html"))
+    return (plain or request.form.get("body", "").strip()), body_html
+
+
+app.jinja_env.filters["rich_html"] = lambda s: Markup(richtext.clean(s)[0] or "")
+
+
+def _insert_thread_message(thread_id, sender_id, body, file_storage, body_html=None):
     """Shared by every thread POST handler (buyer/seller/admin): inserts a
     reply with an optional attachment, reusing the same encode/validate
     helper the initial support-ticket submission uses -- so anyone in an
@@ -1298,10 +1310,10 @@ def _insert_thread_message(thread_id, sender_id, body, file_storage):
         return None
     dbm.execute(
         "INSERT INTO messages (thread_id, sender_user_id, body, attachment_filename, "
-        "attachment_content_type, attachment_data_url, attachment_size_bytes) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "attachment_content_type, attachment_data_url, attachment_size_bytes, body_html) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (thread_id, sender_id, body, attachment_filename, attachment_content_type,
-         attachment_data_url, attachment_size_bytes),
+         attachment_data_url, attachment_size_bytes, body_html),
     )
     notify_new_message(thread_id, sender_id, body or "(sent an attachment, no additional message)")
     return None
@@ -4206,6 +4218,7 @@ def messages_poll(thread_id):
             "sender_logo_url": company_logo_url(m["sender_user_id"]),
             "created_at_display": fmt_time(m["created_at"]),
             "body": m["body"] or "",
+            "body_html": richtext.clean(m["body_html"])[0],
             "attachment": attachment,
             "share": share,
         })
@@ -4375,7 +4388,7 @@ def messages_new():
 def messages_start():
     if g.user["role"] not in ("buyer", "seller", "admin"):
         abort(404)
-    body = request.form.get("body", "").strip()
+    body, body_html = _composed_message()
     file_storage = request.files.get("attachment")
     has_attachment = bool(file_storage and file_storage.filename)
     to_id = request.form.get("to_id", type=int)
@@ -4405,7 +4418,7 @@ def messages_start():
             thread = thread_with_user(g.user, candidate)
         ensure_contact(g.user["id"], contact_user_id=candidate["id"])
         ensure_contact(candidate["id"], contact_user_id=g.user["id"])
-        error = _insert_thread_message(thread["id"], g.user["id"], body, file_storage)
+        error = _insert_thread_message(thread["id"], g.user["id"], body, file_storage, body_html)
         if error:
             flash(error, "error")
             return redirect(url_for("messages_new", to=to_id or None, email=to_email or None))
@@ -4425,10 +4438,10 @@ def messages_start():
             return redirect(url_for("messages_new", email=to_email))
         dbm.execute(
             "INSERT INTO messages (thread_id, sender_user_id, body, attachment_filename, "
-            "attachment_content_type, attachment_data_url, attachment_size_bytes) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "attachment_content_type, attachment_data_url, attachment_size_bytes, body_html) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (thread["id"], g.user["id"], body, attachment_filename, attachment_content_type,
-             attachment_data_url, attachment_size_bytes),
+             attachment_data_url, attachment_size_bytes, body_html),
         )
         signup_url = url_for("signup", _external=True)
         sent = emailer.send_message_notification(
@@ -5240,8 +5253,9 @@ def admin_messages():
 def admin_thread(thread_id):
     thread = _load_thread_for_user(thread_id, g.user)
     if request.method == "POST":
+        body, body_html = _composed_message()
         error = _insert_thread_message(
-            thread_id, g.user["id"], request.form.get("body"), request.files.get("attachment")
+            thread_id, g.user["id"], body, request.files.get("attachment"), body_html
         )
         if error:
             flash(error, "error")
@@ -6581,7 +6595,7 @@ def _create_team_thread(user, thread_route):
     # _shape_team_row's "subject or display_names" fallback) instead of
     # forcing a generic placeholder title. (2026-11-15 follow-up.)
     subject = request.form.get("subject", "").strip()
-    body = request.form.get("body", "").strip()
+    body, body_html = _composed_message()
     teammate_ids = {int(v) for v in request.form.getlist("participant_ids") if v.isdigit()}
     # Only actual teammates (same company+role) can be added -- never an
     # arbitrary user id someone tampered into the form.
@@ -6596,7 +6610,7 @@ def _create_team_thread(user, thread_route):
         dbm.execute(
             "INSERT INTO thread_participants (thread_id, user_id) VALUES (?, ?) RETURNING user_id", (thread_id, pid)
         )
-    error = _insert_thread_message(thread_id, user["id"], body, request.files.get("attachment"))
+    error = _insert_thread_message(thread_id, user["id"], body, request.files.get("attachment"), body_html)
     if error:
         flash(error, "error")
     return redirect(url_for(thread_route, thread_id=thread_id))
@@ -6663,8 +6677,9 @@ def _load_thread_for_user(thread_id, user):
 def buyer_thread(thread_id):
     thread = _load_thread_for_user(thread_id, g.user)
     if request.method == "POST":
+        body, body_html = _composed_message()
         error = _insert_thread_message(
-            thread_id, g.user["id"], request.form.get("body"), request.files.get("attachment")
+            thread_id, g.user["id"], body, request.files.get("attachment"), body_html
         )
         if error:
             flash(error, "error")
@@ -10005,8 +10020,9 @@ def seller_thread(thread_id):
         if buyer and is_message_blocked(buyer["id"], g.user):
             flash("This buyer isn't available to message right now.", "error")
         else:
+            body, body_html = _composed_message()
             error = _insert_thread_message(
-                thread_id, g.user["id"], request.form.get("body"), request.files.get("attachment")
+                thread_id, g.user["id"], body, request.files.get("attachment"), body_html
             )
             if error:
                 flash(error, "error")

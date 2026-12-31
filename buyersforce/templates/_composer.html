@@ -1,0 +1,28 @@
+{# The message box: text, + to attach, formatting, emoji, voice. composer.js
+   turns the textarea into a formatted editor; without it, plain text and
+   attachments still work. #}
+{% macro composer(placeholder, send='Send', autofocus=false) %}
+<div class="composer" data-composer>
+  <textarea name="body" placeholder="{{ placeholder }}"{% if autofocus %} autofocus{% endif %}></textarea>
+  <input type="hidden" name="body_html">
+  <div class="composer-note" data-file-note hidden><span></span><button type="button" title="Remove file" aria-label="Remove file">&times;</button></div>
+  <div class="composer-note" data-voice-note role="status" hidden></div>
+  <div class="composer-bar">
+    <label class="composer-btn composer-plus" title="Attach a file (up to 10MB)" tabindex="0">+<input class="composer-file" type="file" name="attachment" aria-label="Attach a file"></label>
+    <button type="button" class="composer-btn" data-pop="fonts" title="Font" aria-label="Font" aria-expanded="false" hidden>Aa</button>
+    <button type="button" class="composer-btn" data-cmd="bold" title="Bold" aria-label="Bold" aria-pressed="false" hidden><strong>B</strong></button>
+    <button type="button" class="composer-btn" data-cmd="underline" title="Underline" aria-label="Underline" aria-pressed="false" hidden><u>U</u></button>
+    <button type="button" class="composer-btn" data-cmd="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 6h12M9 12h12M9 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="3.5"/></svg></button>
+    <button type="button" class="composer-btn" data-pop="emoji" title="Emoji" aria-label="Emoji" aria-expanded="false" hidden>&#128578;</button>
+    <button type="button" class="composer-btn" data-voice title="Voice to text" aria-label="Voice to text" aria-pressed="false" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <div class="composer-pop composer-fonts" data-menu="fonts" hidden>
+      <button type="button" class="composer-btn ff-default" data-font="default">Standard</button>
+      <button type="button" class="composer-btn ff-serif" data-font="serif">Classic</button>
+      <button type="button" class="composer-btn ff-mono" data-font="mono">Typewriter</button>
+      <button type="button" class="composer-btn ff-casual" data-font="casual">Casual</button>
+    </div>
+    <div class="composer-pop composer-emoji" data-menu="emoji" hidden></div>
+    <button class="btn btn-primary btn-sm composer-send" type="submit">{{ send }}</button>
+  </div>
+</div>
+{% endmacro %}

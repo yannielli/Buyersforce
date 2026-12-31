@@ -1398,3 +1398,9 @@ Known rough edges worth remembering, not yet fixed:
   add forms take contacts and coworker sharing; coworkers can be emailed an
   invite (same work domain only). Deals' customer list is connected buyer
   companies.
+- **Message box (2026-12-31)**: `_composer.html` + `composer.js` on the open
+  thread and New message: + attaches, fonts, bold, underline, bullets, emoji,
+  voice to text (the browser's own speech recognition; button hidden where
+  unsupported). `messages.body` stays plain text (search, emails, previews);
+  `body_html` holds the formatted copy and only ever goes in or out through
+  `richtext.clean()`.

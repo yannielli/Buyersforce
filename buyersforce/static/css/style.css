@@ -1626,3 +1626,36 @@ details.outreach form { margin-top: 12px; }
 #calSync .field + p { margin-top: 8px; }
 .cal-task-btn { background: var(--brand-mcm-coral); color: #fff; }
 .cal-task-btn:hover { background: #c94f2b; }
+
+/* Message box: formatting bar, + attach, emoji, voice (composer.js) */
+.composer-input { min-height: 62px; max-height: 180px; overflow-y: auto; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px 10px 0 0; background: var(--surface-raised); color: var(--ink-primary); font: inherit; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.composer-input:focus { outline: 2px solid var(--brand); outline-offset: -2px; }
+.composer-input:empty::before { content: attr(data-placeholder); color: var(--ink-muted); pointer-events: none; }
+.composer textarea[name="body"] { display: block; width: 100%; margin: 0; }
+.composer textarea[name="body"][hidden] { display: none; }
+.composer-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; margin-top: 6px; position: relative; }
+.composer-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 6px; margin: 0; border: 0; border-radius: 7px; background: transparent; color: var(--ink-primary); font: inherit; font-size: 14px; line-height: 1; cursor: pointer; }
+.composer-btn[hidden] { display: none; }
+.composer-btn:hover, .composer-btn[aria-pressed="true"], .composer-btn[aria-expanded="true"] { background: var(--brand-tint); }
+.composer-btn svg { width: 17px; height: 17px; }
+.composer-plus { font-size: 21px; font-weight: 500; }
+.composer-btn.listening { background: var(--critical); color: #fff; }
+.composer-send { margin-left: auto; }
+.composer-file { display: none; }
+.composer-note { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 12.5px; color: var(--ink-muted); }
+.composer-note[hidden] { display: none; }
+.composer-note button { border: 0; background: none; color: inherit; cursor: pointer; font-size: 15px; padding: 0 4px; }
+.composer-pop { position: absolute; bottom: 36px; left: 0; z-index: 30; padding: 6px; background: var(--surface-raised); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.composer-pop[hidden] { display: none; }
+.composer-fonts { display: flex; flex-direction: column; min-width: 130px; }
+.composer-fonts button { justify-content: flex-start; }
+.composer-emoji { display: grid; grid-template-columns: repeat(8, 32px); gap: 2px; }
+.composer-emoji button { font-size: 19px; }
+@media (max-width: 420px) { .composer-emoji { grid-template-columns: repeat(6, 32px); } }
+.ff-default { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.ff-serif { font-family: Georgia, "Times New Roman", serif; }
+.ff-mono { font-family: ui-monospace, Menlo, Consolas, monospace; }
+.ff-casual { font-family: "Comic Sans MS", "Chalkboard SE", cursive; }
+.msg-body ul, .composer-input ul { margin: 2px 0; padding-left: 20px; white-space: normal; list-style: disc; }
+.msg-body ol, .composer-input ol { list-style: decimal; }
+.msg-body li, .composer-input li { white-space: pre-wrap; }

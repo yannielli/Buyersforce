@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% import "_messages_pane.html" as mp %}
+{% from "_composer.html" import composer %}
 {% block title %}New message{% endblock %}
 {% block content %}
 <a href="{{ url_for('admin_messages' if g.user.role == 'admin' else ('buyer_messages' if g.user.role == 'buyer' else 'seller_messages')) }}"
@@ -39,13 +40,8 @@
       {% endif %}
       <div class="field">
         <label>Message</label>
-        <textarea name="body" placeholder="Write your message…" autofocus></textarea>
+        {{ composer('Write your message…', autofocus=true) }}
       </div>
-      <div class="field" style="margin-top:8px;">
-        <label>Attach a file <span class="hint">(optional, up to 10MB)</span></label>
-        <input type="file" name="attachment">
-      </div>
-      <button class="btn btn-primary" type="submit">Send</button>
     </form>
 
   {% else %}

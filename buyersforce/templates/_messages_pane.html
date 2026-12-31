@@ -1,3 +1,4 @@
+{% from "_composer.html" import composer %}
 {#
   Shared Internal/External Messages shell (2026-11-15 redesign, a
   2026-11-15 follow-up pass, and a 2026-11-16 Teams/Slack-style pass)
@@ -117,8 +118,7 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
       {% else %}
       <p class="hint">Nobody else with your company email is on BuyersForce yet -- this'll just be your own notes thread for now.</p>
       {% endif %}
-      <div class="field"><label>Message</label><textarea name="body" placeholder="Kick off the discussion&hellip;"></textarea></div>
-      <button class="btn btn-primary btn-sm" type="submit" style="width:100%;">Post</button>
+      <div class="field"><label>Message</label>{{ composer('Kick off the discussion…', send='Post') }}</div>
     </form>
   </div>
 </details>
@@ -373,7 +373,8 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
     {% for m in messages|reverse %}
     <div class="msg-bubble {{ 'mine' if m.sender_user_id == g.user.id }}{{ ' is-new' if new_after is not none and m.id > new_after and m.sender_user_id != g.user.id }}">
       <div class="msg-meta">{{ mini_logo(m.sender_user_id) }}{{ m.sender_name }} &middot; {{ m.created_at|fmt_time }}</div>
-      {% if m.body %}<div class="msg-body">{{ m.body }}</div>{% endif %}
+      {% if m.body_html %}<div class="msg-body">{{ m.body_html|rich_html }}</div>
+      {% elif m.body %}<div class="msg-body">{{ m.body }}</div>{% endif %}
       {% if m.share_id %}
       <a href="{{ url_for('buyer_download_share', share_id=m.share_id) }}" data-no-loading class="btn btn-secondary btn-sm" style="margin-top:8px; display:inline-block;">&#11015; Download {{ m.share_filename }}</a>
       {% endif %}
@@ -396,12 +397,7 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
   </div>
 
   <form method="post" enctype="multipart/form-data" class="mp-composer">
-    <textarea name="body" placeholder="Write a message&hellip;"></textarea>
-    <div class="field" style="margin-top:8px;">
-      <label>Attach a file <span class="hint">(optional, up to 10MB)</span></label>
-      <input type="file" name="attachment">
-    </div>
-    <button class="btn btn-primary" type="submit" style="margin-top:10px;">Send</button>
+    {{ composer('Write a message…') }}
   </form>
 </div>
 {% endmacro %}

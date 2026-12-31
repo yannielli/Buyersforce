@@ -112,6 +112,7 @@ def run_migrations():
             _add_users_company_logo_column_2026_12_27(cur)
             _load_sample_messages_2026_12_27(cur)
             _load_sample_admin_messages_2026_12_27(cur)
+            _add_messages_body_html_column_2026_12_31(cur)
             _add_message_organizer_tables_2026_12_28(cur)
             _add_participant_history_start_2026_12_28(cur)
             _add_flag_color_2026_12_28(cur)
@@ -2721,6 +2722,11 @@ def _load_sample_admin_messages_2026_12_27(cur):
     import sample_admin_messages
 
     sample_admin_messages.load(cur)
+
+
+def _add_messages_body_html_column_2026_12_31(cur):
+    """Formatted copy of a message; `body` stays the plain text."""
+    cur.execute("ALTER TABLE messages ADD COLUMN IF NOT EXISTS body_html TEXT")
 
 
 if __name__ == "__main__":
