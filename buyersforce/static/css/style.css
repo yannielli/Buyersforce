@@ -453,8 +453,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand); out
 /* ---------- footer ---------- */
 .site-footer { border-top: 1px solid var(--gridline); margin-top: 60px; }
 .site-footer-inner {
-  max-width: 1180px; margin: 0 auto; padding: 24px; display: flex; justify-content: space-between;
-  color: var(--ink-muted); font-size: 13px; flex-wrap: wrap; gap: 8px;
+  max-width: 1180px; margin: 0 auto; padding: 6px 24px; display: flex; justify-content: space-between;
+  color: var(--ink-muted); font-size: 12px; flex-wrap: wrap; gap: 8px;
 }
 .footer-links { display: flex; gap: 16px; }
 .footer-links a:hover { color: var(--ink-primary); }
@@ -1691,7 +1691,6 @@ details.outreach form { margin-top: 12px; }
   body.app-fit { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
   body.app-fit > .topbar { flex: 0 0 auto; }
   body.app-fit > .site-footer { flex: 0 0 auto; margin-top: 0; }
-  body.app-fit .site-footer-inner { max-width: 1320px; padding: 6px 24px; font-size: 12px; }
   body.app-fit > main.page { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; padding-top: 14px; padding-bottom: 10px; overflow-y: auto; }
   body.app-fit > main.page > * { flex-shrink: 0; }
   body.app-fit > main.page > .mp-shell { flex: 1 1 0; height: auto; min-height: 0; max-height: none; }

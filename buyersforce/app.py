@@ -3711,6 +3711,8 @@ THREAD_SAVED_SQL = "COALESCE(tr.is_saved, false) is_saved"
 
 FLAG_COLORS = ["red", "orange", "yellow", "green", "blue", "purple"]
 app.jinja_env.globals["FLAG_COLORS"] = FLAG_COLORS
+# Kj asked for 2027 from 2026-12-31; it moves on by itself after that.
+app.jinja_env.globals["footer_year"] = lambda: max(2027, datetime.utcnow().year)
 
 
 def thread_reads_join_sql(alias="tr"):
