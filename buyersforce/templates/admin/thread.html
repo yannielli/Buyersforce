@@ -5,6 +5,6 @@
 <div class="mp-page-topbar"><a href="{{ url_for('admin_dashboard') }}" class="btn btn-ghost btn-sm">&larr; Back to dashboard</a></div>
 <div class="mp-shell">
   {{ mp.sidebar(internal_threads, external_threads, favorites, thread_route, view, open_thread_id=open_thread_id, list_url=url_for('admin_messages')) }}
-  {{ mp.thread_detail(thread, info, header, messages, support_requests, category_labels, is_deleted, is_saved, is_flagged, 'admin_messages', 'admin', new_after=new_after) }}
+  {{ mp.thread_detail(thread, info, header, messages, support_requests, category_labels, is_deleted, is_saved, is_flagged, 'admin_messages', 'admin', new_after=new_after, has_earlier=has_earlier) }}
 </div>
 {% endblock %}

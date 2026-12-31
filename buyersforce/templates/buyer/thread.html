@@ -4,6 +4,6 @@
 {% block content %}
 <div class="mp-shell">
   {{ mp.sidebar(internal_threads, external_threads, favorites, thread_route, view, open_thread_id=open_thread_id, list_url=url_for('buyer_messages')) }}
-  {{ mp.thread_detail(thread, info, header, messages, support_requests, category_labels, is_deleted, is_saved, is_flagged, 'buyer_messages', 'buyer', new_after=new_after) }}
+  {{ mp.thread_detail(thread, info, header, messages, support_requests, category_labels, is_deleted, is_saved, is_flagged, 'buyer_messages', 'buyer', new_after=new_after, has_earlier=has_earlier) }}
 </div>
 {% endblock %}

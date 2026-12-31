@@ -77,7 +77,7 @@
     <div class="msg-bubble {{ 'mine' if m.sender_user_id == g.user.id }}">
       <div class="msg-meta">{{ m.sender_name }} · {{ m.created_at|fmt_time }}</div>
       {% if m.body %}<div class="msg-body">{{ m.body }}</div>{% endif %}
-      {% if m.attachment_data_url %}
+      {% if m.has_file %}
       <div style="margin-top:8px;">
         {% if m.attachment_content_type and m.attachment_content_type.startswith('image/') %}
         <a href="{{ url_for('message_attachment', message_id=m.id) }}" target="_blank">

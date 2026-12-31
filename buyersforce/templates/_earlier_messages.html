@@ -1,0 +1,3 @@
+{% import "_messages_pane.html" as mp %}
+{% if has_earlier %}{{ mp.earlier_button(messages) }}{% endif %}
+{% for m in messages|reverse %}{{ mp.bubble(m) }}{% endfor %}

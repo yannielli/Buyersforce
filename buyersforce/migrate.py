@@ -121,6 +121,8 @@ def run_migrations():
             _add_lead_acceptance_2026_12_29(cur)
             _add_calendar_tables_2026_12_30(cur)
             _add_notification_choices_2026_12_31(cur)
+            _add_messages_thread_index_2026_12_31(cur)
+            _load_sample_long_messages_2026_12_31(cur)
             cur.execute("ALTER TABLE calendar_attendees ADD COLUMN IF NOT EXISTS token TEXT")
             cur.execute(
                 """CREATE TABLE IF NOT EXISTS calendar_feeds (
@@ -2723,6 +2725,16 @@ def _load_sample_admin_messages_2026_12_27(cur):
     import sample_admin_messages
 
     sample_admin_messages.load(cur)
+
+
+def _load_sample_long_messages_2026_12_31(cur):
+    import sample_long_messages
+
+    sample_long_messages.load(cur)
+
+
+def _add_messages_thread_index_2026_12_31(cur):
+    cur.execute("CREATE INDEX IF NOT EXISTS messages_thread_idx ON messages (thread_id, id)")
 
 
 def _add_messages_body_html_column_2026_12_31(cur):

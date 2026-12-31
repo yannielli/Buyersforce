@@ -311,6 +311,34 @@
   let round = new AbortController();
   setup(round.signal);
 
+  // "Show earlier messages": add them above without moving what's being read.
+  document.addEventListener("click", async (e) => {
+    const button = e.target.closest(".mp-earlier");
+    if (!button || button.disabled) return;
+    const list = button.closest(".msg-list");
+    button.disabled = true;
+    button.textContent = "Loading\u2026";
+    try {
+      const reply = await fetch(`/app/messages/${list.dataset.threadId}/earlier?before=${button.dataset.before}`);
+      if (!reply.ok || reply.redirected) throw new Error("no earlier messages");
+      const older = document.createElement("template");
+      older.innerHTML = await reply.text();
+      const fromBottom = list.scrollHeight - list.scrollTop;
+      let placed = 0;
+      const hold = () => { list.scrollTop = list.scrollHeight - fromBottom; placed = list.scrollTop; };
+      // Pictures arrive late; keep the place unless the reader has moved.
+      older.content.querySelectorAll("img").forEach((img) => {
+        img.loading = "eager";
+        img.addEventListener("load", () => { if (Math.abs(list.scrollTop - placed) < 2) hold(); });
+      });
+      button.replaceWith(older.content);
+      hold();
+    } catch (err) {
+      button.disabled = false;
+      button.textContent = "Couldn't load. Try again";
+    }
+  });
+
   // ---- switching conversations in place ----------------------------------
   const shell = document.querySelector(".mp-shell");
   if (!shell || !window.fetch || !window.AbortController) return;

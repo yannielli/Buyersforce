@@ -451,7 +451,7 @@ def company_logo_url(user_id):
     cache = g.setdefault("company_logos", {})
     if user_id in cache:
         return cache[user_id]
-    person = dbm.query(
+    person = g.get("user_rows", {}).get(user_id) or dbm.query(
         "SELECT id, role, company, is_admin, company_logo_data_url FROM users WHERE id=?",
         (user_id,), one=True,
     )
@@ -466,13 +466,17 @@ def company_logo_url(user_id):
         else:
             logo = person["company_logo_data_url"]
             if not logo and company:
-                colleague = dbm.query(
-                    "SELECT company_logo_data_url FROM users WHERE role='buyer' "
-                    "AND company_logo_data_url IS NOT NULL AND LOWER(TRIM(company))=LOWER(?) "
-                    "ORDER BY id LIMIT 1",
-                    (company,), one=True,
-                )
-                logo = colleague["company_logo_data_url"] if colleague else None
+                by_company = g.setdefault("colleague_logos", {})
+                key = company.lower()
+                if key not in by_company:
+                    colleague = dbm.query(
+                        "SELECT company_logo_data_url FROM users WHERE role='buyer' "
+                        "AND company_logo_data_url IS NOT NULL AND LOWER(TRIM(company))=LOWER(?) "
+                        "ORDER BY id LIMIT 1",
+                        (company,), one=True,
+                    )
+                    by_company[key] = colleague["company_logo_data_url"] if colleague else None
+                logo = by_company[key]
     cache[user_id] = logo
     return logo
 
@@ -2958,16 +2962,92 @@ def thread_with_user(user, other):
     return get_or_create_direct_thread(user["id"], other["id"])
 
 
+# Messages lists show many conversations at once. Rather than ask the database
+# about each one in turn, the list builders call _preload_threads() and the
+# helpers below answer from it (falling back to a lookup for anything else).
+def _preload_threads(user):
+    ids = visible_thread_ids(user)
+    if not ids:
+        return
+    marks = ",".join("?" * len(ids))
+    mine = [user["id"]] + ids
+    cache = {i: {"members": [], "categories": [], "todo": None, "flag": None} for i in ids}
+    people = dbm.query(
+        "SELECT * FROM users WHERE id IN ("
+        f"SELECT user_id FROM thread_participants WHERE thread_id IN ({marks}) "
+        f"UNION SELECT participant_a_id FROM threads WHERE id IN ({marks}) "
+        f"UNION SELECT participant_b_id FROM threads WHERE id IN ({marks}) "
+        f"UNION SELECT buyer_user_id FROM threads WHERE id IN ({marks}) "
+        "UNION SELECT v.seller_user_id FROM threads t JOIN vendors v ON v.id=t.vendor_id "
+        f"WHERE t.id IN ({marks})) ORDER BY name", ids * 5,
+    )
+    g.user_rows = {p["id"]: p for p in people}
+    for r in dbm.query(
+        f"SELECT tp.thread_id, tp.user_id FROM thread_participants tp JOIN users u ON u.id=tp.user_id "
+        f"WHERE tp.thread_id IN ({marks}) ORDER BY u.name", ids,
+    ):
+        cache[r["thread_id"]]["members"].append(r["user_id"])
+    for r in dbm.query(
+        f"SELECT thread_id, name FROM thread_categories WHERE user_id=? AND thread_id IN ({marks}) "
+        "ORDER BY LOWER(name)", mine,
+    ):
+        cache[r["thread_id"]]["categories"].append(r["name"])
+    for r in dbm.query(
+        f"SELECT thread_id, due_at FROM thread_todos WHERE user_id=? AND thread_id IN ({marks})", mine,
+    ):
+        cache[r["thread_id"]]["todo"] = r
+    for r in dbm.query(
+        f"SELECT thread_id, is_flagged, flag_color FROM thread_reads WHERE user_id=? AND thread_id IN ({marks})", mine,
+    ):
+        cache[r["thread_id"]]["flag"] = r
+    g.thread_cache = cache
+    g.vendor_sellers = {r["id"]: r["seller_user_id"] for r in dbm.query(
+        f"SELECT v.id, v.seller_user_id FROM vendors v JOIN threads t ON t.vendor_id=v.id WHERE t.id IN ({marks})", ids,
+    )}
+
+
+def _cached_thread(thread_id):
+    return g.get("thread_cache", {}).get(thread_id)
+
+
+def _users_by_name(ids):
+    """User rows for these ids, in name order."""
+    known = g.get("user_rows", {})
+    ids = list(ids)
+    if not ids:
+        return []
+    if all(i in known for i in ids):
+        order = {key: n for n, key in enumerate(known)}
+        return [known[i] for i in sorted(ids, key=order.get)]
+    marks = ",".join("?" * len(ids))
+    return dbm.query(f"SELECT * FROM users WHERE id IN ({marks}) ORDER BY name", tuple(ids))
+
+
+def _member_ids(thread_id):
+    """Ids in thread_participants for this conversation."""
+    cached = _cached_thread(thread_id)
+    if cached is not None:
+        return list(cached["members"])
+    return [r["user_id"] for r in dbm.query(
+        "SELECT user_id FROM thread_participants WHERE thread_id=?", (thread_id,))]
+
+
+def _member_rows(thread_id):
+    if _cached_thread(thread_id) is not None:
+        return _users_by_name(_member_ids(thread_id))
+    return dbm.query(
+        "SELECT u.* FROM thread_participants tp JOIN users u ON u.id = tp.user_id "
+        "WHERE tp.thread_id=? ORDER BY u.name", (thread_id,),
+    )
+
+
 def _extra_participants(thread_id, exclude_user_id=None):
     """Everyone added to this thread later via 'Add people' --
     thread_participants rows -- regardless of type. thread_display_info
     folds these into vendor/direct (on top of each type's own natural
     one or two people) the same way it already builds 'teammate'
     threads entirely from this table. (2026-11-15 follow-up.)"""
-    rows = dbm.query(
-        "SELECT u.* FROM thread_participants tp JOIN users u ON u.id = tp.user_id "
-        "WHERE tp.thread_id=? ORDER BY u.name", (thread_id,),
-    )
+    rows = _member_rows(thread_id)
     if exclude_user_id is None:
         return rows
     return [r for r in rows if r["id"] != exclude_user_id]
@@ -2991,10 +3071,7 @@ def thread_display_info(thread, viewer):
         vendor = dbm.query("SELECT * FROM vendors WHERE id=?", (thread["vendor_id"],), one=True)
         return {"kind": "vendor", "vendor": vendor, "extra_participants": extra}
     if thread["type"] == "teammate":
-        participants = dbm.query(
-            "SELECT u.* FROM thread_participants tp JOIN users u ON u.id = tp.user_id "
-            "WHERE tp.thread_id=? ORDER BY u.name", (thread["id"],),
-        )
+        participants = _member_rows(thread["id"])
         return {"kind": "teammate", "participants": participants}
     if thread["type"] == "direct":
         if thread["participant_b_id"]:
@@ -3003,14 +3080,11 @@ def thread_display_info(thread, viewer):
             # original other person), so a direct 1:1 can grow into a
             # small group without becoming a different thread type.
             ids = [i for i in (thread["participant_a_id"], thread["participant_b_id"]) if i]
-            for r in dbm.query("SELECT user_id FROM thread_participants WHERE thread_id=?", (thread["id"],)):
-                if r["user_id"] not in ids:
-                    ids.append(r["user_id"])
+            for member_id in _member_ids(thread["id"]):
+                if member_id not in ids:
+                    ids.append(member_id)
             other_ids = [i for i in ids if i != viewer["id"]]
-            rows = dbm.query(
-                f"SELECT * FROM users WHERE id IN ({','.join('?' for _ in other_ids)})", other_ids
-            ) if other_ids else []
-            by_id = {r["id"]: r for r in rows}
+            by_id = {r["id"]: r for r in _users_by_name(other_ids)}
             others = [by_id[i] for i in other_ids if i in by_id]
             return {
                 "kind": "direct",
@@ -3358,22 +3432,21 @@ def _is_coworker(person, viewer):
 
 def thread_people(thread, viewer):
     """Every real account on a thread other than the viewer."""
-    ids = {r["user_id"] for r in dbm.query(
-        "SELECT user_id FROM thread_participants WHERE thread_id=?", (thread["id"],)
-    )}
+    ids = set(_member_ids(thread["id"]))
     if thread["type"] == "vendor":
         ids.add(thread["buyer_user_id"])
-        vendor = dbm.query("SELECT seller_user_id FROM vendors WHERE id=?", (thread["vendor_id"],), one=True)
-        if vendor:
-            ids.add(vendor["seller_user_id"])
+        sellers = g.get("vendor_sellers", {})
+        if thread["vendor_id"] in sellers:
+            ids.add(sellers[thread["vendor_id"]])
+        else:
+            vendor = dbm.query("SELECT seller_user_id FROM vendors WHERE id=?", (thread["vendor_id"],), one=True)
+            if vendor:
+                ids.add(vendor["seller_user_id"])
     elif thread["type"] == "direct":
         ids.update((thread["participant_a_id"], thread["participant_b_id"]))
     ids.discard(None)
     ids.discard(viewer["id"])
-    if not ids:
-        return []
-    marks = ",".join("?" * len(ids))
-    return dbm.query(f"SELECT * FROM users WHERE id IN ({marks}) ORDER BY name", tuple(ids))
+    return _users_by_name(ids)
 
 
 def thread_is_internal(thread, viewer, people=None):
@@ -3391,6 +3464,9 @@ def thread_is_internal(thread, viewer, people=None):
 
 
 def _category_names(user_id, thread_id):
+    cached = _cached_thread(thread_id)
+    if cached is not None and user_id == g.user["id"]:
+        return list(cached["categories"])
     return [r["name"] for r in dbm.query(
         "SELECT name FROM thread_categories WHERE user_id=? AND thread_id=? ORDER BY LOWER(name)",
         (user_id, thread_id),
@@ -3419,14 +3495,18 @@ def thread_menu_data(row, viewer, people=None):
     """What a conversation's right-click menu, category filter, search box
     and meeting picker need to know about it."""
     people = thread_people(row, viewer) if people is None else people
-    todo = dbm.query(
-        "SELECT due_at FROM thread_todos WHERE user_id=? AND thread_id=?", (viewer["id"], row["id"]), one=True
-    )
+    cached = _cached_thread(row["id"]) if viewer["id"] == g.user["id"] else None
+    if cached is not None:
+        todo, flag = cached["todo"], cached["flag"]
+    else:
+        todo = dbm.query(
+            "SELECT due_at FROM thread_todos WHERE user_id=? AND thread_id=?", (viewer["id"], row["id"]), one=True
+        )
+        flag = dbm.query(
+            "SELECT is_flagged, flag_color FROM thread_reads WHERE user_id=? AND thread_id=?",
+            (viewer["id"], row["id"]), one=True,
+        )
     categories = _category_names(viewer["id"], row["id"])
-    flag = dbm.query(
-        "SELECT is_flagged, flag_color FROM thread_reads WHERE user_id=? AND thread_id=?",
-        (viewer["id"], row["id"]), one=True,
-    )
     return {
         # Flags set before colors existed are red.
         "flag_color": (flag["flag_color"] or "red") if flag and flag["is_flagged"] else "",
@@ -3527,8 +3607,8 @@ def unread_count_for(user):
         return 0
     placeholders = ",".join("?" for _ in ids)
     others_messages = dbm.query(
-        f"SELECT thread_id, id FROM messages "
-        f"WHERE thread_id IN ({placeholders}) AND sender_user_id != ?",
+        f"SELECT thread_id, MAX(id) AS id FROM messages "
+        f"WHERE thread_id IN ({placeholders}) AND sender_user_id != ? GROUP BY thread_id",
         list(ids) + [user["id"]],
     )
     read_rows = dbm.query(
@@ -4176,6 +4256,56 @@ def poll_badges():
     })
 
 
+# An open conversation shows its newest messages; "Show earlier messages"
+# fetches more. File contents are only read when a file is opened, so these
+# columns deliberately leave out attachment_data_url.
+MESSAGE_PAGE = 50
+MESSAGE_COLUMNS = (
+    "m.id, m.thread_id, m.sender_user_id, m.body, m.body_html, m.created_at, "
+    "m.attachment_filename, m.attachment_content_type, "
+    "(m.attachment_data_url IS NOT NULL AND m.attachment_data_url <> '') AS has_file"
+)
+
+
+def _message_page(thread_id, user, before=None, new_after=0):
+    """(messages newest first, whether there are older ones). `before` is the
+    oldest message already on screen. Unread messages are never left out of
+    the first page, up to 200."""
+    where, args = "m.thread_id=? AND m.id >= ?", [thread_id, history_start(user["id"], thread_id)]
+    limit = MESSAGE_PAGE
+    if before:
+        where += " AND (m.created_at, m.id) < (SELECT created_at, id FROM messages WHERE id=? AND thread_id=?)"
+        args += [before, thread_id]
+    elif new_after:
+        unread = dbm.query(
+            "SELECT COUNT(*) AS n FROM messages WHERE thread_id=? AND id > ?", (thread_id, new_after), one=True
+        )["n"]
+        limit = max(MESSAGE_PAGE, min(unread + 1, 200))
+    # Shared evaluation snapshots get a download link for buyers only.
+    share_cols, share_join = "", ""
+    if user["role"] == "buyer":
+        share_cols = ", es.id AS share_id, es.filename AS share_filename"
+        share_join = "LEFT JOIN eval_project_shares es ON es.message_id = m.id "
+    rows = dbm.query(
+        f"SELECT {MESSAGE_COLUMNS}, u.name sender_name, u.role sender_role{share_cols} FROM messages m "
+        f"JOIN users u ON u.id = m.sender_user_id {share_join}"
+        f"WHERE {where} ORDER BY m.created_at DESC, m.id DESC LIMIT ?",
+        args + [limit + 1],
+    )
+    return rows[:limit], len(rows) > limit
+
+
+@app.route("/app/messages/<int:thread_id>/earlier")
+@login_required
+def messages_earlier(thread_id):
+    _load_thread_for_user(thread_id, g.user)
+    before = request.args.get("before", type=int)
+    if not before:
+        abort(400)
+    messages, has_earlier = _message_page(thread_id, g.user, before=before)
+    return render_template("_earlier_messages.html", messages=messages, has_earlier=has_earlier)
+
+
 @app.route("/app/messages/<int:thread_id>/poll")
 @login_required
 def messages_poll(thread_id):
@@ -4196,7 +4326,7 @@ def messages_poll(thread_id):
     _load_thread_for_user(thread_id, g.user)
     after = request.args.get("after", type=int) or 0
     rows = dbm.query(
-        "SELECT m.*, u.name sender_name, "
+        f"SELECT {MESSAGE_COLUMNS}, u.name sender_name, "
         "es.id share_id, es.filename share_filename FROM messages m "
         "JOIN users u ON u.id = m.sender_user_id "
         "LEFT JOIN eval_project_shares es ON es.message_id = m.id "
@@ -4208,7 +4338,7 @@ def messages_poll(thread_id):
     messages = []
     for m in rows:
         attachment = None
-        if m["attachment_data_url"]:
+        if m["has_file"]:
             attachment = {
                 "url": url_for("message_attachment", message_id=m["id"]),
                 "filename": m["attachment_filename"],
@@ -5166,6 +5296,7 @@ def _admin_messages_sections(user, view):
     support ticket or vendor suggestion (those live on Support Queue,
     per Kj's 2026-11-07 request); 'Internal' is BuyersForce-teammate
     threads, same as everyone else."""
+    _preload_threads(user)
     rows = dbm.query(
         "SELECT t.*, "
         "(SELECT body FROM messages WHERE thread_id=t.id ORDER BY created_at DESC, id DESC LIMIT 1) last_body, "
@@ -5256,13 +5387,8 @@ def admin_thread(thread_id):
         if error:
             flash(error, "error")
         return redirect(url_for("admin_thread", thread_id=thread_id))
-    messages = dbm.query(
-        "SELECT m.*, u.name sender_name, u.role sender_role FROM messages m "
-        "JOIN users u ON u.id = m.sender_user_id WHERE thread_id=? AND m.id >= ? "
-        "ORDER BY m.created_at DESC, m.id DESC",
-        (thread_id, history_start(g.user["id"], thread_id)),
-    )
     new_after = last_read_message_id(g.user["id"], thread_id)
+    messages, has_earlier = _message_page(thread_id, g.user, new_after=new_after)
     mark_thread_read(g.user["id"], thread_id)
     info = thread_display_info(thread, g.user)
     # A buyer/seller's support requests all land in the same direct thread
@@ -5284,11 +5410,16 @@ def admin_thread(thread_id):
     is_ticket_thread = bool(support_requests) or dbm.query(
         "SELECT 1 FROM vendor_requests WHERE thread_id = ? LIMIT 1", (thread_id,), one=True
     ) is not None
+    if is_ticket_thread and has_earlier:
+        older, _ = _message_page(thread_id, g.user, before=messages[-1]["id"])
+        while older:
+            messages += older
+            older, _ = _message_page(thread_id, g.user, before=messages[-1]["id"])
     g.admin_thread_is_ticket = is_ticket_thread
     common_kwargs = dict(
         thread=thread, messages=messages, info=info,
         support_requests=support_requests, category_labels=SUPPORT_CATEGORY_LABELS,
-        new_after=new_after,
+        has_earlier=has_earlier, new_after=new_after,
         is_deleted=thread_is_deleted(g.user["id"], thread_id),
         is_saved=thread_flag_value(g.user["id"], thread_id, "is_saved"),
         is_flagged=thread_flag_value(g.user["id"], thread_id, "is_flagged"),
@@ -6463,6 +6594,7 @@ def _buyer_messages_sections(user, view):
     one single-pane inbox instead of separate Vendor/Team/Direct panes).
     Support tickets/vendor suggestions are deliberately left out --
     they live on the Support page now, not Messages (Kj's request)."""
+    _preload_threads(user)
     vendor_rows = dbm.query(
         "SELECT t.*, v.company_name, v.initials, v.accent, "
         "(SELECT body FROM messages WHERE thread_id=t.id ORDER BY created_at DESC, id DESC LIMIT 1) last_body, "
@@ -6680,22 +6812,8 @@ def buyer_thread(thread_id):
         if error:
             flash(error, "error")
         return redirect(url_for("buyer_thread", thread_id=thread_id))
-    messages = dbm.query(
-        # LEFT JOIN eval_project_shares so a message that shared an
-        # evaluation snapshot (see buyer_project_share) can show its own
-        # download link right under it -- share_id is NULL for every
-        # ordinary message.
-        "SELECT m.*, u.name sender_name, u.role sender_role, "
-        "es.id share_id, es.filename share_filename FROM messages m "
-        "JOIN users u ON u.id = m.sender_user_id "
-        "LEFT JOIN eval_project_shares es ON es.message_id = m.id "
-        # eval_project_shares has its own thread_id column, so once it's
-        # joined in, a bare "thread_id" is ambiguous to Postgres -- has to
-        # be qualified as m.thread_id (the messages row), not es.thread_id.
-        "WHERE m.thread_id=? AND m.id >= ? ORDER BY m.created_at DESC, m.id DESC",
-        (thread_id, history_start(g.user["id"], thread_id)),
-    )
     new_after = last_read_message_id(g.user["id"], thread_id)
+    messages, has_earlier = _message_page(thread_id, g.user, new_after=new_after)
     mark_thread_read(g.user["id"], thread_id)
     info = thread_display_info(thread, g.user)
     # Dedicated support-ticket threads carry exactly one support_requests
@@ -6709,7 +6827,7 @@ def buyer_thread(thread_id):
         "buyer/thread.html", thread=thread, messages=messages, info=info,
         header=_thread_header_view(thread, info, g.user),
         support_requests=support_requests, category_labels=SUPPORT_CATEGORY_LABELS,
-        new_after=new_after,
+        has_earlier=has_earlier, new_after=new_after,
         is_deleted=thread_is_deleted(g.user["id"], thread_id),
         is_saved=thread_flag_value(g.user["id"], thread_id, "is_saved"),
         is_flagged=thread_flag_value(g.user["id"], thread_id, "is_flagged"),
@@ -9950,6 +10068,7 @@ def _seller_messages_sections(user, view):
     with no vendor row yet (incomplete profile) just gets an empty
     vendor_rows rather than a hard 404 here -- they can still have
     teammate/direct threads."""
+    _preload_threads(user)
     vendor = seller_company_vendor(user)
     vendor_rows = []
     if vendor:
@@ -10023,13 +10142,8 @@ def seller_thread(thread_id):
             if error:
                 flash(error, "error")
         return redirect(url_for("seller_thread", thread_id=thread_id))
-    messages = dbm.query(
-        "SELECT m.*, u.name sender_name, u.role sender_role FROM messages m "
-        "JOIN users u ON u.id = m.sender_user_id WHERE thread_id=? AND m.id >= ? "
-        "ORDER BY m.created_at DESC, m.id DESC",
-        (thread_id, history_start(g.user["id"], thread_id)),
-    )
     new_after = last_read_message_id(g.user["id"], thread_id)
+    messages, has_earlier = _message_page(thread_id, g.user, new_after=new_after)
     mark_thread_read(g.user["id"], thread_id)
     # Dedicated support-ticket threads carry exactly one support_requests
     # row (see create_support_ticket_thread); older, pre-fix threads may
@@ -10042,7 +10156,7 @@ def seller_thread(thread_id):
         "seller/thread.html", thread=thread, messages=messages, info=info,
         header=_thread_header_view(thread, info, g.user),
         support_requests=support_requests, category_labels=SUPPORT_CATEGORY_LABELS,
-        new_after=new_after,
+        has_earlier=has_earlier, new_after=new_after,
         is_deleted=thread_is_deleted(g.user["id"], thread_id),
         is_saved=thread_flag_value(g.user["id"], thread_id, "is_saved"),
         is_flagged=thread_flag_value(g.user["id"], thread_id, "is_flagged"),

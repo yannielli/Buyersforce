@@ -263,7 +263,34 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
 </details>
 {% endmacro %}
 
-{% macro thread_detail(thread, info, header, messages, support_requests, category_labels, is_deleted, is_saved, is_flagged, messages_route, role, new_after=none) %}
+{% macro earlier_button(messages) %}
+<button type="button" class="btn btn-ghost btn-sm mp-earlier" data-before="{{ (messages|last).id }}">Show earlier messages</button>
+{% endmacro %}
+
+{% macro bubble(m, new_after=none) %}
+    <div class="msg-bubble {{ 'mine' if m.sender_user_id == g.user.id }}{{ ' is-new' if new_after is not none and m.id > new_after and m.sender_user_id != g.user.id }}">
+      <div class="msg-meta">{{ mini_logo(m.sender_user_id) }}{{ m.sender_name }} &middot; {{ m.created_at|fmt_time }}</div>
+      {% if m.body_html %}<div class="msg-body">{{ m.body_html|rich_html }}</div>
+      {% elif m.body %}<div class="msg-body">{{ m.body }}</div>{% endif %}
+      {% if m.share_id %}
+      <a href="{{ url_for('buyer_download_share', share_id=m.share_id) }}" data-no-loading class="btn btn-secondary btn-sm" style="margin-top:8px; display:inline-block;">&#11015; Download {{ m.share_filename }}</a>
+      {% endif %}
+      {% if m.has_file %}
+      <div style="margin-top:8px;">
+        {% if m.attachment_content_type and m.attachment_content_type.startswith('image/') %}
+        <a href="{{ url_for('message_attachment', message_id=m.id) }}" target="_blank">
+          <img src="{{ url_for('message_attachment', message_id=m.id) }}" alt="Attached image" loading="lazy"
+            style="max-width:280px; max-height:200px; border-radius:8px; border:1px solid var(--border); display:block;">
+        </a>
+        {% else %}
+        <a class="btn btn-ghost btn-sm" href="{{ url_for('message_attachment', message_id=m.id) }}">&#128206; {{ m.attachment_filename }}</a>
+        {% endif %}
+      </div>
+      {% endif %}
+    </div>
+{% endmacro %}
+
+{% macro thread_detail(thread, info, header, messages, support_requests, category_labels, is_deleted, is_saved, is_flagged, messages_route, role, new_after=none, has_earlier=false) %}
 <div class="mp-detail" {{ thread_data(thread.id, header.title, header.menu, false, is_flagged, is_saved, header.rename_value) }}>
   <div class="mp-detail-head">
     <span class="vendor-logo mp-avatar mp-avatar-lg" style="background:{{ header.accent }};">
@@ -377,27 +404,9 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
   {% endif %}
 
   <div class="msg-list" data-order="oldest-first" data-thread-id="{{ thread.id }}" data-latest-id="{{ messages|max(attribute='id')|attr('id') if messages else 0 }}">
+    {% if has_earlier %}{{ earlier_button(messages) }}{% endif %}
     {% for m in messages|reverse %}
-    <div class="msg-bubble {{ 'mine' if m.sender_user_id == g.user.id }}{{ ' is-new' if new_after is not none and m.id > new_after and m.sender_user_id != g.user.id }}">
-      <div class="msg-meta">{{ mini_logo(m.sender_user_id) }}{{ m.sender_name }} &middot; {{ m.created_at|fmt_time }}</div>
-      {% if m.body_html %}<div class="msg-body">{{ m.body_html|rich_html }}</div>
-      {% elif m.body %}<div class="msg-body">{{ m.body }}</div>{% endif %}
-      {% if m.share_id %}
-      <a href="{{ url_for('buyer_download_share', share_id=m.share_id) }}" data-no-loading class="btn btn-secondary btn-sm" style="margin-top:8px; display:inline-block;">&#11015; Download {{ m.share_filename }}</a>
-      {% endif %}
-      {% if m.attachment_data_url %}
-      <div style="margin-top:8px;">
-        {% if m.attachment_content_type and m.attachment_content_type.startswith('image/') %}
-        <a href="{{ url_for('message_attachment', message_id=m.id) }}" target="_blank">
-          <img src="{{ url_for('message_attachment', message_id=m.id) }}" alt="Attached image"
-            style="max-width:280px; max-height:200px; border-radius:8px; border:1px solid var(--border); display:block;">
-        </a>
-        {% else %}
-        <a class="btn btn-ghost btn-sm" href="{{ url_for('message_attachment', message_id=m.id) }}">&#128206; {{ m.attachment_filename }}</a>
-        {% endif %}
-      </div>
-      {% endif %}
-    </div>
+    {{ bubble(m, new_after) }}
     {% else %}
     <div class="empty-state"><div class="icon">&#128172;</div>No messages yet &mdash; say hello.</div>
     {% endfor %}

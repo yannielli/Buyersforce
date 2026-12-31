@@ -1074,3 +1074,5 @@ CREATE TABLE deal_shares (deal_id INTEGER NOT NULL REFERENCES deals(id) ON DELET
 CREATE TABLE vendor_connections (buyer_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, vendor_id INTEGER NOT NULL REFERENCES vendors(id) ON DELETE CASCADE, created_at TEXT NOT NULL DEFAULT (to_char(now(), 'YYYY-MM-DD HH24:MI:SS')), PRIMARY KEY (buyer_user_id, vendor_id));
 ALTER TABLE vendor_connections ADD COLUMN note TEXT NOT NULL DEFAULT '';
 CREATE TABLE lead_acceptances (buyer_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, vendor_id INTEGER NOT NULL REFERENCES vendors(id) ON DELETE CASCADE, accepted_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, deal_id INTEGER NOT NULL REFERENCES deals(id) ON DELETE CASCADE, PRIMARY KEY (buyer_user_id, vendor_id));
+
+CREATE INDEX messages_thread_idx ON messages (thread_id, id);

@@ -1420,3 +1420,7 @@ Known rough edges worth remembering, not yet fixed:
   `bf:conversation` event, with page-wide listeners dropped via its signal.
   Scripts inside the shell do not run on a swap. Half-typed replies are kept
   per thread for the browser tab.
+- **Messages speed (2026-12-31)**: a conversation loads its newest 50
+  (`_message_page`), older ones via `/app/messages/<id>/earlier`. Never select
+  `attachment_data_url` for a message list; use `MESSAGE_COLUMNS` (`has_file`).
+  List builders call `_preload_threads` so rows don't each query the database.
