@@ -1427,3 +1427,6 @@ Known rough edges worth remembering, not yet fixed:
 - **Fit-to-window pages (2026-12-31)**: Messages and Calendar templates set
   `body_class = 'app-fit'`: the page never scrolls, inner panes do, and the
   site footer is a slim strip there (wide screens only; see end of style.css).
+- **Calendar history (2026-12-31)**: nothing on the calendar is ever purged;
+  past items are dimmed (`item["past"]`). Kj wants at least 3 months of past
+  history for every account, so the subscribe feed starts 3 months back.

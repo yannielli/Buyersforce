@@ -1555,6 +1555,7 @@ details.outreach form { margin-top: 12px; }
 .cal-chip span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cal-chip b { white-space: nowrap; }
 .cal-chip.timed { background: transparent; color: var(--ink-primary); border-left: 4px solid var(--c); border-radius: 3px; }
+.cal-chip.past, .cal-block.past { opacity: .5; filter: grayscale(.7); }
 .cal-chip.done, .cal-block.done { opacity: .55; text-decoration: line-through; }
 .cal-chip.declined, .cal-block.declined { opacity: .45; text-decoration: line-through; }
 .cal-time { --hour: 48px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); overflow: hidden; background: var(--surface-raised); min-width: 640px; }

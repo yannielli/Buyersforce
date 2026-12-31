@@ -43,7 +43,7 @@
 {% endif %}
 
 {% macro chip(i) -%}
-<button type="button" class="cal-chip {{ 'timed' if not i.all_day }} {{ 'done' if i.done }} {{ 'declined' if i.response == 'declined' }}" style="--c:{{ i.color }}" data-key="{{ i.key }}">
+<button type="button" class="cal-chip {{ 'timed' if not i.all_day }} {{ 'done' if i.done }} {{ 'past' if i.past }} {{ 'declined' if i.response == 'declined' }}" style="--c:{{ i.color }}" data-key="{{ i.key }}">
   {% if i.kind == 'task' %}<span aria-hidden="true">{{ '☑' if i.done else '☐' }}</span>{% endif %}
   {% if i.time_label %}<b>{{ i.time_label }}</b>{% endif %}
   <span>{{ i.title }}</span>
@@ -85,7 +85,7 @@
         <div class="cal-col" data-date="{{ col.day.isoformat() }}">
           {% if col.day == today %}<div class="cal-now" style="top:calc(var(--hour) * {{ now_minutes / 60 }})"></div>{% endif %}
           {% for b in col.blocks %}
-          <button type="button" class="cal-block {{ 'done' if b.item.done }} {{ 'declined' if b.item.response == 'declined' }}" data-key="{{ b.item.key }}"
+          <button type="button" class="cal-block {{ 'done' if b.item.done }} {{ 'past' if b.item.past }} {{ 'declined' if b.item.response == 'declined' }}" data-key="{{ b.item.key }}"
                   style="--c:{{ b.item.color }}; top:calc(var(--hour) * {{ b.top / 60 }}); height:calc(var(--hour) * {{ (b.bottom - b.top) / 60 }} - 2px); left:{{ 100 * b.lane / b.lanes }}%; width:calc({{ 100 / b.lanes }}% - 3px);">
             <span>{% if b.item.kind == 'task' %}{{ '☑' if b.item.done else '☐' }} {% endif %}{{ b.item.title }}</span>
             <small>{{ b.item.time_label }}</small>

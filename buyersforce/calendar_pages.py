@@ -581,8 +581,11 @@ def register(app, core):
                 "link": url_for(core._thread_route_for(g.user), thread_id=t["thread_id"]),
             })
 
+        now = datetime.now(tz).replace(tzinfo=None)
         shown = []
         for item in items:
+            # dimmed on screen once it's over; an all-day item after its last day
+            item["past"] = item["end"].date() < now.date() if item["all_day"] else item["end"] <= now
             if item["end"].date() >= first and item["start"].date() <= last:
                 item["when"] = when_text(item["start"], item["end"], item["all_day"])
                 item["time_label"] = "" if item["all_day"] else clock(item["start"])
@@ -831,13 +834,13 @@ def register(app, core):
     @app.route("/calendar/feed/<token>.ics")
     def calendar_feed(token):
         """No sign-in, because calendar apps can't: the link is the key.
-        Read-only, from two months back to a year and a bit ahead."""
+        Read-only, from three months back to a year and a bit ahead."""
         user = dbm.query("SELECT u.* FROM calendar_feeds f JOIN users u ON u.id = f.user_id "
                          "WHERE f.token=? AND u.account_status='active'", (token,), one=True)
         if not user:
             abort(404)
         g.user = user  # show exactly what this person's own calendar shows
-        items = collect(today() - timedelta(days=60), today() + timedelta(days=400), request_rows()[0], False)
+        items = collect(shift_months(today(), -3).replace(day=1), today() + timedelta(days=400), request_rows()[0], False)
         items = [i for i in items if i.get("mine") or i.get("response") != "declined"]
         return Response(feed_file(items, viewer_tz()), mimetype="text/calendar",
                         headers={"Content-Disposition": "inline; filename=buyersforce.ics",
