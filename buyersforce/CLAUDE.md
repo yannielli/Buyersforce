@@ -1424,3 +1424,6 @@ Known rough edges worth remembering, not yet fixed:
   (`_message_page`), older ones via `/app/messages/<id>/earlier`. Never select
   `attachment_data_url` for a message list; use `MESSAGE_COLUMNS` (`has_file`).
   List builders call `_preload_threads` so rows don't each query the database.
+- **Fit-to-window pages (2026-12-31)**: Messages and Calendar templates set
+  `body_class = 'app-fit'`: the page never scrolls, inner panes do, and the
+  site footer is hidden there (wide screens only; see end of style.css).
