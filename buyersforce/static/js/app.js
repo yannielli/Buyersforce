@@ -939,3 +939,11 @@ document.querySelectorAll("[data-add-row]").forEach(function (button) {
   // runs in background tabs too, or the alarm would be missed
   setInterval(check, 30000);
 })();
+
+// "Edit" beside a typed-in contact opens its row.
+document.querySelectorAll("[data-edit-contact]").forEach(function (button) {
+  button.addEventListener("click", function () {
+    var row = document.getElementById(button.dataset.editContact);
+    row.hidden = !row.hidden;
+  });
+});

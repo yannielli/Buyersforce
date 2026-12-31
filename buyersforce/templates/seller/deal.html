@@ -16,5 +16,15 @@
   <button class="btn btn-primary btn-sm" type="submit">Save deal</button>
 </form>
 
+<div class="row-actions" style="margin-top:12px;">
+  {% if customer %}<a class="btn btn-secondary btn-sm" href="{{ url_for('seller_customer', item_id=customer.id) }}">View customer record</a>
+  {% elif deal.stage in closed_stages %}
+  <form method="post" action="{{ url_for('seller_deal_to_customer', item_id=deal.id) }}">
+    <button class="btn btn-primary btn-sm" type="submit">Add to customers</button>
+  </form>
+  <span class="hint">Won? Keep {{ deal.customer_company }} and its contacts under My Network.</span>
+  {% endif %}
+</div>
+
 {% include "_tracked_people.html" %}
 {% endblock %}

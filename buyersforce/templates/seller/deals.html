@@ -28,7 +28,7 @@
 
 <div class="row-actions stage-filter" style="margin-top:14px;">
   <a class="btn btn-sm {{ 'btn-secondary' if not stage and not archived else 'btn-ghost' }}" href="{{ url_for('seller_deals') }}">All</a>
-  {% if not archived %}{% for s in stages %}
+  {% if not archived %}{% for s in stages if s != 'Closed Lost' %}
   <a class="btn btn-sm {{ 'btn-secondary' if stage == s else 'btn-ghost' }}" href="{{ url_for('seller_deals', stage=s) }}">{{ s }} ({{ counts[s] }})</a>
   {% endfor %}{% endif %}
   <a class="btn btn-sm {{ 'btn-secondary' if archived else 'btn-ghost' }}" href="{{ url_for('seller_deals', view='archived') }}">Archived</a>
@@ -42,12 +42,16 @@
   <tr>
     <td><a href="{{ url_for('seller_deal', item_id=d.id) }}"><strong>{{ d.customer_company }}</strong></a>{% if d.name != d.customer_company %}<br><span class="hint">{{ d.name }}</span>{% endif %}</td>
     <td>{{ d.value|money }}</td>
-    <td><span class="badge {{ 'badge-good' if d.stage == 'Close' else 'badge-brand' }}">{{ d.stage }}</span></td>
+    <td><span class="badge {{ 'badge-good' if d.stage in ('Closed Won', 'Closed') else ('badge-neutral' if d.stage == 'Closed Lost' else 'badge-brand') }}">{{ d.stage }}</span></td>
     <td>{{ d.close_date|day }}</td>
     <td>{{ d.contact.name if d.contact else '—' }}</td>
     <td class="row-actions">
       {% if d.contact and d.contact.thread_url %}<a class="btn btn-secondary btn-sm" href="{{ d.contact.thread_url }}">Open conversation</a>
       {% elif d.contact and d.contact.message_url %}<a class="btn btn-secondary btn-sm" href="{{ d.contact.message_url }}">Message</a>{% endif %}
+      {% set row_kind, row_id, contact = 'deal', d.id, d.contact %}
+      {% include "_row_invite.html" %}
+      {% set row_kind, row_id, row_url, row_archived = 'deal', d.id, url_for('seller_deal', item_id=d.id), d.archived %}
+      {% include "_row_actions.html" %}
     </td>
   </tr>
   {% endfor %}

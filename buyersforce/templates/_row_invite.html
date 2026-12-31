@@ -1,0 +1,8 @@
+{# "Invite to BuyersForce" on a list row. Vars: row_kind, row_id, contact. #}
+{% if contact and contact.stranger and contact.email %}
+<form method="post" action="{{ url_for('tracked_action', kind=row_kind, item_id=row_id, action='invite') }}" style="display:inline;">
+  <input type="hidden" name="contact_id" value="{{ contact.id }}">
+  <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+  <button class="btn btn-secondary btn-sm" type="submit">{{ 'Invite again' if contact.invited else 'Invite to BuyersForce' }}</button>
+</form>
+{% endif %}

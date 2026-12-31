@@ -1,5 +1,6 @@
-{# Contacts, sharing and archive controls for one vendor record or deal. #}
-<div class="section-title" style="margin-top:26px;"><h2>{{ 'Sales rep and contacts' if kind == 'record' else 'Key contacts' }}</h2></div>
+{# Contacts, sharing and archive controls for one vendor record, deal, customer or partner. #}
+{% set their_side = 'Vendor' if kind == 'record' else ('Partner' if kind == 'account' and item.kind != 'customer' else 'Customer') %}
+<div class="section-title" style="margin-top:26px;"><h2>{{ 'Sales rep and contacts' if kind == 'record' else ('Key contacts' if kind == 'deal' else 'Contacts') }}</h2></div>
 <div class="card">
   {% if contacts %}
   <div class="table-scroll">
@@ -7,8 +8,8 @@
     <tr><th>Name</th><th>Company side</th><th>Title</th><th>Phone</th><th>Email</th><th></th></tr>
     {% for c in contacts %}
     <tr>
-      <td><strong>{{ c.name }}</strong>{% if c.on_bf %} <span class="badge badge-brand">On BuyersForce</span>{% endif %}</td>
-      <td>{% if c.side == 'ours' %}Ours{% else %}{{ 'Vendor' if kind == 'record' else 'Customer' }}{% endif %}</td>
+      <td><strong>{{ c.name }}</strong>{% if c.on_bf %} <span class="badge badge-brand">On BuyersForce</span>{% elif c.stranger %} <span class="badge badge-neutral">Not connected on BuyersForce</span>{% endif %}</td>
+      <td>{% if c.side == 'ours' %}Ours{% else %}{{ their_side }}{% endif %}</td>
       <td>{{ c.title }}</td>
       <td>{{ c.phone }}</td>
       <td>{{ c.email }}</td>
@@ -16,12 +17,39 @@
         {% if c.thread_url %}<a class="btn btn-secondary btn-sm" href="{{ c.thread_url }}">Open conversation</a>
         {% elif c.message_url %}<a class="btn btn-primary btn-sm" href="{{ c.message_url }}">Message</a>
         {% elif c.blocked_reason %}<span class="hint">{{ c.blocked_reason }}</span>{% endif %}
+        {% if c.stranger and c.email %}
+        <form method="post" action="{{ url_for('tracked_action', kind=kind, item_id=item.id, action='invite') }}">
+          <input type="hidden" name="contact_id" value="{{ c.id }}">
+          <button class="btn btn-secondary btn-sm" type="submit" {{ 'title=Sent' if c.invited }}>{{ 'Invite again' if c.invited else 'Invite to BuyersForce' }}</button>
+        </form>
+        {% if c.invited %}<span class="hint">Invited {{ c.invited|day }}</span>{% endif %}
+        {% endif %}
+        {% if not c.user_id %}<button class="btn btn-ghost btn-sm" type="button" data-edit-contact="edit-contact-{{ c.id }}">Edit</button>{% endif %}
         <form method="post" action="{{ url_for('tracked_action', kind=kind, item_id=item.id, action='remove-contact') }}" onsubmit="return confirm('Remove this contact?');">
           <input type="hidden" name="contact_id" value="{{ c.id }}">
           <button class="btn btn-ghost btn-sm" type="submit">Remove</button>
         </form>
       </td>
     </tr>
+    {% if not c.user_id %}
+    <tr id="edit-contact-{{ c.id }}" hidden>
+      <td colspan="6">
+        <form method="post" action="{{ url_for('tracked_action', kind=kind, item_id=item.id, action='edit-contact') }}">
+          <input type="hidden" name="contact_id" value="{{ c.id }}">
+          <div class="form-row">
+            <div class="field"><label>Name</label><input type="text" name="contact_name" required value="{{ c.name }}"></div>
+            <div class="field"><label>Title</label><input type="text" name="contact_title" value="{{ c.title }}"></div>
+            <div class="field"><label>Phone</label><input type="tel" name="contact_phone" value="{{ c.phone }}"></div>
+            <div class="field"><label>Email</label><input type="email" name="contact_email" value="{{ c.email }}"></div>
+            <div class="field"><label>Company side</label>
+              <select name="side"><option value="theirs">{{ their_side }}</option><option value="ours" {{ 'selected' if c.side == 'ours' }}>Ours</option></select>
+            </div>
+          </div>
+          <button class="btn btn-secondary btn-sm" type="submit">Save contact</button>
+        </form>
+      </td>
+    </tr>
+    {% endif %}
     {% endfor %}
   </table>
   </div>
@@ -41,7 +69,7 @@
   </form>
   {% endif %}
 
-  {% if kind == 'deal' %}<p class="hint">The BuyersForce list shows only buyers at this company who have connected with you, plus your coworkers.</p>{% endif %}
+  {% if kind == 'deal' or (kind == 'account' and item.kind == 'customer') %}<p class="hint">The BuyersForce list shows only buyers at this company who have connected with you, plus your coworkers. Inviting someone doesn't connect them to you; that's their choice.</p>{% endif %}
 
   <details>
     <summary class="btn btn-ghost btn-sm">+ Add someone not on BuyersForce</summary>
@@ -54,7 +82,7 @@
         <div class="field"><label>Phone</label><input name="contact_phone" type="tel"></div>
         <div class="field"><label>Email</label><input name="contact_email" type="email"></div>
         <div class="field"><label>Company side</label>
-          <select name="side"><option value="theirs">{{ 'Vendor' if kind == 'record' else 'Customer' }}</option><option value="ours">Ours</option></select>
+          <select name="side"><option value="theirs">{{ their_side }}</option><option value="ours">Ours</option></select>
         </div>
       </div>
       <button class="btn btn-secondary btn-sm" type="submit">Add contact</button>

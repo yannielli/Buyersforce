@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ record.company_name }}{% endblock %}
+{% block content %}
+<p><a class="btn btn-ghost btn-sm" href="{{ url_for('seller_customers', tab=tab) }}">← All {{ tabs[tab][1]|lower }}</a></p>
+<div class="page-header">
+  <div>
+    <span class="eyebrow">{{ tabs[tab][2]|capitalize }}</span>
+    <h1>{{ record.company_name }}</h1>
+    <p class="lede">{% if record.expires %}Contract ends {{ record.expires|day }}{% endif %}{% if record.archived %} · Archived{% endif %}</p>
+  </div>
+  {% if record.kind == 'customer' %}<div>{% set r = record %}{% include "buyer/_renewal_badge.html" %}</div>{% endif %}
+</div>
+
+{% if record.kind == 'customer' %}
+<div class="section-title"><h2>Contract and price history</h2></div>
+{% set terms_url = url_for('seller_customer_term', item_id=record.id) %}
+{% set keep_one = false %}
+{% include "_terms.html" %}
+{% elif their_customers %}
+<div class="section-title"><h2>Customers they're involved with</h2></div>
+<div class="card">
+  {% for c in their_customers %}<div class="mock-row"><a href="{{ url_for('seller_customer', item_id=c.id) }}">{{ c.company_name }}</a><span class="hint">{{ 'Ends ' ~ c.expires|day if c.expires }}</span></div>{% endfor %}
+</div>
+{% endif %}
+
+<div class="section-title" style="margin-top:26px;"><h2>Company details</h2></div>
+<form class="card" method="post" action="{{ url_for('seller_customer', item_id=record.id) }}">
+  {% set kind = record.kind %}
+  {% include "seller/_account_fields.html" %}
+  <button class="btn btn-secondary btn-sm" type="submit">Save details</button>
+</form>
+
+{% set kind = 'account' %}
+{% include "_tracked_people.html" %}
+{% endblock %}

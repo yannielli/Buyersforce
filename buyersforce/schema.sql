@@ -43,6 +43,10 @@ DROP TABLE IF EXISTS vendor_awards CASCADE;
 DROP TABLE IF EXISTS vendor_claim_requests CASCADE;
 DROP TABLE IF EXISTS lead_acceptances CASCADE;
 DROP TABLE IF EXISTS vendor_connections CASCADE;
+DROP TABLE IF EXISTS seller_invites CASCADE;
+DROP TABLE IF EXISTS seller_account_shares CASCADE;
+DROP TABLE IF EXISTS account_terms CASCADE;
+DROP TABLE IF EXISTS seller_accounts CASCADE;
 DROP TABLE IF EXISTS vendor_record_shares CASCADE;
 DROP TABLE IF EXISTS deal_shares CASCADE;
 DROP TABLE IF EXISTS tracked_contacts CASCADE;
@@ -1076,3 +1080,10 @@ ALTER TABLE vendor_connections ADD COLUMN note TEXT NOT NULL DEFAULT '';
 CREATE TABLE lead_acceptances (buyer_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, vendor_id INTEGER NOT NULL REFERENCES vendors(id) ON DELETE CASCADE, accepted_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, deal_id INTEGER NOT NULL REFERENCES deals(id) ON DELETE CASCADE, PRIMARY KEY (buyer_user_id, vendor_id));
 
 CREATE INDEX messages_thread_idx ON messages (thread_id, id);
+
+-- Seller "My Network".
+CREATE TABLE seller_accounts (id SERIAL PRIMARY KEY, owner_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL DEFAULT 'customer' CHECK (kind IN ('customer','channel','alliance')), company_name TEXT NOT NULL, website TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', city TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT '', postal_code TEXT NOT NULL DEFAULT '', country TEXT NOT NULL DEFAULT '', industry TEXT NOT NULL DEFAULT '', company_size TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', partner_id INTEGER REFERENCES seller_accounts(id) ON DELETE SET NULL, reminder_days INTEGER NOT NULL DEFAULT 90, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (to_char(now(), 'YYYY-MM-DD HH24:MI:SS')));
+CREATE TABLE account_terms (id SERIAL PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES seller_accounts(id) ON DELETE CASCADE, start_date TEXT NOT NULL, end_date TEXT NOT NULL, price NUMERIC(14,2), notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (to_char(now(), 'YYYY-MM-DD HH24:MI:SS')));
+CREATE TABLE seller_account_shares (account_id INTEGER NOT NULL REFERENCES seller_accounts(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, PRIMARY KEY (account_id, user_id));
+CREATE TABLE seller_invites (id SERIAL PRIMARY KEY, seller_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, email TEXT NOT NULL, sent_at TEXT NOT NULL);
+ALTER TABLE tracked_contacts ADD COLUMN account_id INTEGER REFERENCES seller_accounts(id) ON DELETE CASCADE;

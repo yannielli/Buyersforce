@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}My Network{% endblock %}
+{% block content %}
+{% set singular = tabs[tab][2] %}
+<div class="page-header">
+  <div>
+    <span class="eyebrow">Who you do business with</span>
+    <h1>My Network</h1>
+    <p class="lede">🔒 Private to you unless you share an entry. Buyers never see this page.</p>
+  </div>
+</div>
+{% include "seller/_account_tabs.html" %}
+
+<details class="card" style="margin-bottom:18px;" {{ 'open' if show_add }}>
+  <summary class="btn btn-primary btn-sm">+ Add {{ singular }}</summary>
+  <form method="post" action="{{ url_for('seller_customers', tab=tab) }}" style="margin-top:14px;">
+    {% set record = none %}
+    {% include "seller/_account_fields.html" %}
+    {% if kind == 'customer' %}
+    <div class="form-row">
+      <div class="field"><label>Contract start date</label><input type="date" name="start_date"></div>
+      <div class="field"><label>Contract end date</label><input type="date" name="end_date"></div>
+      <div class="field"><label>Price you charge ($)</label><input type="text" name="price" inputmode="decimal"></div>
+    </div>
+    {% endif %}
+    {% if people %}
+    <div class="field" data-company-group hidden><label>Contacts already on BuyersForce</label>
+      <div class="check-list">{% for u in people %}<label data-company="{{ u.match|trim|lower }}" hidden><input type="checkbox" name="contact_user_id" value="{{ u.id }}" disabled> {{ u.name }}</label>{% endfor %}</div>
+    </div>
+    {% endif %}
+    <div class="field"><label>Contacts not on your list above</label>
+      <div class="contact-rows">
+        <div class="form-row">
+          <div class="field"><input type="text" name="contact_name" placeholder="Name" aria-label="Contact name"></div>
+          <div class="field"><input type="text" name="contact_title" placeholder="Title" aria-label="Contact title"></div>
+          <div class="field"><input type="tel" name="contact_phone" placeholder="Phone" aria-label="Contact phone"></div>
+          <div class="field"><input type="email" name="contact_email" placeholder="Email" aria-label="Contact email"></div>
+        </div>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" data-add-row>+ Add another person</button>
+    </div>
+    {% include "_share_picker.html" %}
+    <button class="btn btn-primary" type="submit">Save {{ singular }}</button>
+  </form>
+</details>
+
+{% include "_invite_coworker.html" %}
+
+<div class="row-actions" style="margin:14px 0 12px;">
+  <a class="btn btn-sm {{ 'btn-ghost' if archived else 'btn-secondary' }}" href="{{ url_for('seller_customers', tab=tab) }}">Current</a>
+  <a class="btn btn-sm {{ 'btn-secondary' if archived else 'btn-ghost' }}" href="{{ url_for('seller_customers', tab=tab, view='archived') }}">Archived</a>
+</div>
+
+{% if rows %}
+<div class="card table-scroll">
+<table class="table">
+  <tr>
+    <th>Company</th><th>Main contact</th>
+    {% if kind == 'customer' %}<th>Current price</th><th>Contract ends</th><th>Renewal</th><th>Partner</th>
+    {% else %}<th>Website</th><th>Your customers</th>{% endif %}
+    <th></th>
+  </tr>
+  {% for r in rows %}
+  <tr>
+    <td><a href="{{ url_for('seller_customer', item_id=r.id) }}"><strong>{{ r.company_name }}</strong></a>{% if r.city or r.state %}<br><span class="hint">{{ [r.city, r.state]|select|join(', ') }}</span>{% endif %}</td>
+    <td>{% if r.contact %}{{ r.contact.name }}{% if r.contact.stranger %}<br><span class="hint">Not connected on BuyersForce</span>{% endif %}{% else %}—{% endif %}</td>
+    {% if kind == 'customer' %}
+    <td>{{ r.current.price|money if r.current else '—' }}</td>
+    <td>{{ r.expires|day }}</td>
+    <td>{% include "buyer/_renewal_badge.html" %}</td>
+    <td>{{ r.partner_name or '—' }}</td>
+    {% else %}
+    <td>{{ r.website or '—' }}</td>
+    <td>{{ r.customer_count }}</td>
+    {% endif %}
+    <td class="row-actions">
+      {% if r.contact and r.contact.thread_url %}<a class="btn btn-secondary btn-sm" href="{{ r.contact.thread_url }}">Open conversation</a>
+      {% elif r.contact and r.contact.message_url %}<a class="btn btn-secondary btn-sm" href="{{ r.contact.message_url }}">Message</a>{% endif %}
+      {% set row_kind, row_id, contact = 'account', r.id, r.contact %}
+      {% include "_row_invite.html" %}
+      {% set row_kind, row_id, row_url, row_archived = 'account', r.id, url_for('seller_customer', item_id=r.id), r.archived %}
+      {% include "_row_actions.html" %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+</div>
+{% else %}
+<div class="card empty-state"><div class="icon">🤝</div>{{ 'Nothing archived.' if archived else 'No ' ~ tabs[tab][1]|lower ~ ' yet.' }}</div>
+{% endif %}
+{% endblock %}

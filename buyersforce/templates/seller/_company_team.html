@@ -1,0 +1,18 @@
+<div class="card">
+  <h3 style="font-size:14px;">Site admin</h3>
+  {% if site_admin %}
+  <p class="hint" style="margin:0;">{{ site_admin.name }}{% if site_admin.title %} · {{ site_admin.title }}{% endif %}</p>
+  {% else %}
+  <p class="hint" style="margin:0;">No verified site admin yet.</p>
+  {% endif %}
+</div>
+{% if registered_users %}
+<div class="card" style="margin-top:16px;">
+  <h3 style="font-size:14px;">Registered on BuyersForce</h3>
+  <p class="hint" style="margin-bottom:8px;">Everyone with an active account at {{ vendor.company_name }}.</p>
+  {% for ru in registered_users %}
+  <div class="hint" style="margin-bottom:4px;">{{ ru.name }} <span style="color:var(--ink-muted);">· {{ ru.email }}</span></div>
+  {% endfor %}
+</div>
+{% endif %}
+{% include "_invite_coworker.html" %}

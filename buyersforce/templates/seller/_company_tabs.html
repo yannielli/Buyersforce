@@ -1,0 +1,5 @@
+<div class="tabs">
+  {% for key, label in [('profile', 'Profile'), ('products', 'Products'), ('news', 'News & Awards'), ('team', 'Team')] %}
+  <a href="{{ url_for('seller_profile', tab=key) }}" class="{{ 'active' if tab == key }}">{{ label }}</a>
+  {% endfor %}
+</div>

@@ -26,44 +26,9 @@
 {% endif %}
 
 <div class="section-title"><h2>Terms and pricing history</h2></div>
-<div class="card">
-  {% for t in record.terms %}
-  <details class="term-row">
-    <summary>
-      <strong>{{ t.start_date|day }} – {{ t.end_date|day }}</strong>
-      <span>{{ t.price|money }}</span>
-      {% if record.current and t.id == record.current.id %}<span class="badge badge-good">Current term</span>
-      {% elif record.current and t.start_date > record.current.start_date %}<span class="badge badge-brand">Upcoming</span>
-      {% else %}<span class="badge badge-neutral">Past</span>{% endif %}
-      <span class="hint">{{ t.notes }}</span>
-      <span class="hint">Edit</span>
-    </summary>
-    <form method="post" action="{{ url_for('buyer_manage_term', item_id=record.id) }}">
-      <input type="hidden" name="term_id" value="{{ t.id }}">
-      <div class="form-row">
-        <div class="field"><label>Start date</label><input type="date" name="start_date" required value="{{ t.start_date }}"></div>
-        <div class="field"><label>Expiration date</label><input type="date" name="end_date" required value="{{ t.end_date }}"></div>
-        <div class="field"><label>Price ($)</label><input type="text" name="price" inputmode="decimal" value="{{ t.price if t.price is not none else '' }}"></div>
-      </div>
-      <div class="field"><label>Term notes</label><input type="text" name="term_notes" value="{{ t.notes }}"></div>
-      <button class="btn btn-secondary btn-sm" type="submit">Save term</button>
-      {% if record.terms|length > 1 %}<button class="btn btn-ghost btn-sm" type="submit" name="delete" value="1" formnovalidate onclick="return confirm('Delete this term from the history?');">Delete term</button>{% endif %}
-    </form>
-  </details>
-  {% endfor %}
-  <details>
-    <summary class="btn btn-primary btn-sm">+ Add a new term</summary>
-    <form method="post" action="{{ url_for('buyer_manage_term', item_id=record.id) }}" style="margin-top:12px;">
-      <div class="form-row">
-        <div class="field"><label>Start date</label><input type="date" name="start_date" required></div>
-        <div class="field"><label>Expiration date</label><input type="date" name="end_date" required></div>
-        <div class="field"><label>Price ($)</label><input type="text" name="price" inputmode="decimal"></div>
-      </div>
-      <div class="field"><label>Term notes</label><input type="text" name="term_notes"></div>
-      <button class="btn btn-secondary btn-sm" type="submit">Add term</button>
-    </form>
-  </details>
-</div>
+{% set terms_url = url_for('buyer_manage_term', item_id=record.id) %}
+{% set keep_one = true %}
+{% include "_terms.html" %}
 
 {% include "_tracked_people.html" %}
 

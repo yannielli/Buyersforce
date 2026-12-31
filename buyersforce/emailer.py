@@ -154,6 +154,25 @@ def send_message_notification(to_email, sender, body, signup_url):
     return send_email(to_email, subject, text, reply_to=sender["email"], html=html)
 
 
+def send_join_invite(to_email, sender, signup_url, partner=False):
+    """A seller inviting a customer or partner contact to sign up. Joining
+    doesn't connect them: that stays the buyer's choice."""
+    subject = f"{sender['name']} at {sender['company']} invites you to BuyersForce"
+    opening = (f"{sender['name']} ({sender['company']}) invites you to join BuyersForce, an invite-only "
+               "platform connecting technology buyers and vendors.")
+    note = (f"Joining doesn't connect you with {sender['company']} or show them your account. "
+            "You decide which vendors can see you. If you already have an account, "
+            "there's nothing you need to do.")
+    if partner:
+        note = ("Request a seller account to list your company and reach buyers. "
+                "If you already have an account, there's nothing you need to do.")
+    text = f"{opening}\n\n{note}\n\nRequest access: {signup_url}"
+    html = (f"<p>{html_lib.escape(opening)}</p>"
+            f"<p style=\"color:teal;\">{html_lib.escape(note)}</p>"
+            f"<p><a href=\"{html_lib.escape(signup_url)}\">Request access</a></p>")
+    return send_email(to_email, subject, text, reply_to=sender["email"], html=html)
+
+
 def send_vendor_invite(to_email, sender, vendor_name, message, signup_url, invitation):
     """A buyer reaching a vendor that has no BuyersForce account yet: an
     evaluation invitation, or just a message. Replies go to the buyer."""

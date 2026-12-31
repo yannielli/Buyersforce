@@ -1,0 +1,54 @@
+{# Company details for a customer or partner. Vars: record (or none), kind, partners,
+   company_sizes, company_names, hidden_partner. #}
+<div class="form-row">
+  <div class="field"><label>Company name</label>
+    <input type="text" name="company_name" required list="accountCompanies" autocomplete="off" data-company-source value="{{ record.company_name if record else '' }}">
+    <datalist id="accountCompanies">{% for n in company_names or [] %}<option value="{{ n }}">{% endfor %}</datalist>
+  </div>
+  <div class="field"><label>Website</label><input type="text" name="website" value="{{ record.website if record else '' }}"></div>
+  <div class="field"><label>Main phone</label><input type="tel" name="phone" value="{{ record.phone if record else '' }}"></div>
+</div>
+<div class="field"><label>Street address</label><input type="text" name="address" value="{{ record.address if record else '' }}"></div>
+<div class="form-row">
+  <div class="field"><label>City</label><input type="text" name="city" value="{{ record.city if record else '' }}"></div>
+  <div class="field"><label>State / region</label><input type="text" name="state" value="{{ record.state if record else '' }}"></div>
+  <div class="field"><label>Postal code</label><input type="text" name="postal_code" value="{{ record.postal_code if record else '' }}"></div>
+  <div class="field"><label>Country</label><input type="text" name="country" value="{{ record.country if record else '' }}"></div>
+</div>
+<div class="form-row">
+  <div class="field"><label>Industry</label><input type="text" name="industry" value="{{ record.industry if record else '' }}"></div>
+  <div class="field"><label>Company size</label>
+    <select name="company_size"><option value="">Not specified</option>{% for s in company_sizes %}<option value="{{ s }}" {{ 'selected' if record and record.company_size == s }}>{{ s }} employees</option>{% endfor %}</select>
+  </div>
+  {% if record %}
+  <div class="field"><label>Type</label>
+    <select name="account_kind">
+      <option value="customer" {{ 'selected' if record.kind == 'customer' }}>Customer</option>
+      <option value="channel" {{ 'selected' if record.kind == 'channel' }}>Channel partner</option>
+      <option value="alliance" {{ 'selected' if record.kind == 'alliance' }}>Alliance partner</option>
+    </select>
+  </div>
+  {% else %}<input type="hidden" name="account_kind" value="{{ kind }}">{% endif %}
+</div>
+{% if kind == 'customer' %}
+<div class="form-row">
+  <div class="field"><label>Partner involved (optional)</label>
+    <select name="partner_id">
+      <option value="">None</option>
+      {% if hidden_partner %}<option value="keep" selected>A partner not shared with you</option>{% endif %}
+      {% for p in partners %}<option value="{{ p.id }}" {{ 'selected' if record and record.partner_id == p.id }}>{{ p.company_name }} ({{ 'channel' if p.kind == 'channel' else 'alliance' }})</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field"><label>Renewal reminder</label>
+    {% set days = record.reminder_days if record else 90 %}
+    <select name="reminder_days" data-reveal="custom">
+      {% for d in reminder_choices %}<option value="{{ d }}" {{ 'selected' if d == days }}>{{ d }} days before</option>{% endfor %}
+      <option value="custom" {{ 'selected' if days not in reminder_choices }}>Choose number of days</option>
+    </select>
+  </div>
+  <div class="field" data-revealed {% if (record.reminder_days if record else 90) in reminder_choices %}hidden{% endif %}><label>Number of days</label>
+    <input type="number" name="reminder_custom" min="1" max="730" value="{{ record.reminder_days if record and record.reminder_days not in reminder_choices else '' }}">
+  </div>
+</div>
+{% endif %}
+<div class="field"><label>Notes</label><textarea name="notes" rows="2">{{ record.notes if record else '' }}</textarea></div>

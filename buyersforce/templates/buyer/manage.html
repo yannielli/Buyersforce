@@ -75,6 +75,8 @@
     <td class="row-actions">
       {% if r.rep and r.rep.thread_url %}<a class="btn btn-secondary btn-sm" href="{{ r.rep.thread_url }}">Open conversation</a>
       {% elif r.rep and r.rep.message_url %}<a class="btn btn-secondary btn-sm" href="{{ r.rep.message_url }}">Message</a>{% endif %}
+      {% set row_kind, row_id, row_url, row_archived = 'record', r.id, url_for('buyer_manage_record', item_id=r.id), r.archived %}
+      {% include "_row_actions.html" %}
     </td>
   </tr>
   {% endfor %}

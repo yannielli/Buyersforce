@@ -9639,8 +9639,10 @@ def seller_profile():
     announcements = vendor_announcements(vendor["id"])
     awards = vendor_awards(vendor["id"])
     registered_users = company_registered_users(vendor["company_name"])
+    tab = request.args.get("tab")
     return render_template(
         "seller/profile.html", vendor=vendor, is_editor=is_editor, pending_claim=pending_claim,
+        tab=tab if tab in ("products", "news", "team") else "profile",
         site_admin=site_admin,
         tags=tags, listings=listings,
         all_segments=all_technology_segments(), selected_segments=selected_segments,
@@ -9747,7 +9749,7 @@ def seller_listing_new():
                 (listing_id, feat),
             )
         flash("Product listing added to your company profile.", "success")
-    return redirect(url_for("seller_profile"))
+    return redirect(url_for("seller_profile", tab="products"))
 
 
 @app.route("/app/seller/listings/<int:listing_id>/delete", methods=("POST",))
@@ -9763,7 +9765,7 @@ def seller_listing_delete(listing_id):
         dbm.execute("DELETE FROM listing_features WHERE listing_id=?", (listing_id,))
         dbm.execute("DELETE FROM listings WHERE id=?", (listing_id,))
         flash("Listing removed.", "success")
-    return redirect(url_for("seller_profile"))
+    return redirect(url_for("seller_profile", tab="products"))
 
 
 def _validate_announcement_or_award_form(form):
@@ -9801,7 +9803,7 @@ def seller_announcement_new():
             (vendor["id"], kind, title, url, body),
         )
         flash("Added to Marketing Posts & Announcements.", "success")
-    return redirect(url_for("seller_profile"))
+    return redirect(url_for("seller_profile", tab="news"))
 
 
 @app.route("/app/seller/announcements/<int:announcement_id>/delete", methods=("POST",))
@@ -9817,7 +9819,7 @@ def seller_announcement_delete(announcement_id):
     if row:
         dbm.execute("DELETE FROM vendor_announcements WHERE id=?", (announcement_id,))
         flash("Removed.", "success")
-    return redirect(url_for("seller_profile"))
+    return redirect(url_for("seller_profile", tab="news"))
 
 
 @app.route("/app/seller/awards/new", methods=("POST",))
@@ -9835,7 +9837,7 @@ def seller_award_new():
             (vendor["id"], kind, title, url, body),
         )
         flash("Added to Awards & Recognition.", "success")
-    return redirect(url_for("seller_profile"))
+    return redirect(url_for("seller_profile", tab="news"))
 
 
 @app.route("/app/seller/awards/<int:award_id>/delete", methods=("POST",))
@@ -9850,7 +9852,7 @@ def seller_award_delete(award_id):
     if row:
         dbm.execute("DELETE FROM vendor_awards WHERE id=?", (award_id,))
         flash("Removed.", "success")
-    return redirect(url_for("seller_profile"))
+    return redirect(url_for("seller_profile", tab="news"))
 
 
 # Sellers can see the same vendor directory buyers browse on Discover --
@@ -10185,27 +10187,11 @@ def seller_meeting_action(meeting_id, action):
     return redirect(next_url)
 
 
-@app.route("/app/seller/partners", methods=("GET", "POST"))
+@app.route("/app/seller/partners")
 @role_required("seller")
 def seller_partners():
-    vendor = seller_company_vendor(g.user)
-    if request.method == "POST":
-        name = request.form.get("name", "").strip()
-        org = request.form.get("org", "").strip()
-        role = request.form.get("role", "Alliance Partner").strip()
-        email = request.form.get("email", "").strip()
-        if name and org:
-            dbm.execute(
-                "INSERT INTO partner_contacts (seller_user_id, name, org, role, email) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (g.user["id"], name, org, role, email),
-            )
-            flash("Partner added to your collaboration portal.", "success")
-        return redirect(url_for("seller_partners"))
-    partners = dbm.query(
-        "SELECT * FROM partner_contacts WHERE seller_user_id=? ORDER BY org, name", (g.user["id"],)
-    )
-    return render_template("seller/partners.html", vendor=vendor, partners=partners)
+    """Old address of the page that is now My Network."""
+    return redirect(url_for("seller_customers", tab="channel"))
 
 
 tracking.register(app, sys.modules[__name__])

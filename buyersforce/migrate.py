@@ -123,6 +123,7 @@ def run_migrations():
             _add_notification_choices_2026_12_31(cur)
             _add_messages_thread_index_2026_12_31(cur)
             _load_sample_long_messages_2026_12_31(cur)
+            _add_customers_and_partners_2026_12_31(cur)
             cur.execute("ALTER TABLE calendar_attendees ADD COLUMN IF NOT EXISTS token TEXT")
             cur.execute(
                 """CREATE TABLE IF NOT EXISTS calendar_feeds (
@@ -2752,6 +2753,39 @@ def _add_notification_choices_2026_12_31(cur):
         "CREATE TABLE IF NOT EXISTS calendar_reminder_emails ("
         "user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
         "alarm_key TEXT NOT NULL, sent_at TEXT NOT NULL, PRIMARY KEY (user_id, alarm_key))")
+
+
+def _add_customers_and_partners_2026_12_31(cur):
+    """Seller "My Network". The old one-line Partners entries become
+    partner records (one per company per seller) once; the old table is kept."""
+    cur.execute("CREATE TABLE IF NOT EXISTS seller_accounts (id SERIAL PRIMARY KEY, owner_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL DEFAULT 'customer' CHECK (kind IN ('customer','channel','alliance')), company_name TEXT NOT NULL, website TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '', city TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT '', postal_code TEXT NOT NULL DEFAULT '', country TEXT NOT NULL DEFAULT '', industry TEXT NOT NULL DEFAULT '', company_size TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', partner_id INTEGER REFERENCES seller_accounts(id) ON DELETE SET NULL, reminder_days INTEGER NOT NULL DEFAULT 90, archived INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (to_char(now(), 'YYYY-MM-DD HH24:MI:SS')))")
+    cur.execute("CREATE TABLE IF NOT EXISTS account_terms (id SERIAL PRIMARY KEY, account_id INTEGER NOT NULL REFERENCES seller_accounts(id) ON DELETE CASCADE, start_date TEXT NOT NULL, end_date TEXT NOT NULL, price NUMERIC(14,2), notes TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT (to_char(now(), 'YYYY-MM-DD HH24:MI:SS')))")
+    cur.execute('CREATE TABLE IF NOT EXISTS seller_account_shares (account_id INTEGER NOT NULL REFERENCES seller_accounts(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, PRIMARY KEY (account_id, user_id))')
+    cur.execute('CREATE TABLE IF NOT EXISTS seller_invites (id SERIAL PRIMARY KEY, seller_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, email TEXT NOT NULL, sent_at TEXT NOT NULL)')
+    cur.execute('ALTER TABLE tracked_contacts ADD COLUMN IF NOT EXISTS account_id INTEGER REFERENCES seller_accounts(id) ON DELETE CASCADE')
+    # The last sales stage was renamed from "Close".
+    cur.execute("UPDATE deals SET stage = 'Closed' WHERE stage = 'Close'")
+    cur.execute("CREATE TABLE IF NOT EXISTS _data_patches (name TEXT PRIMARY KEY, applied_at TEXT)")
+    patch_name = "partners_to_accounts_2026_12_31"
+    cur.execute("SELECT 1 FROM _data_patches WHERE name = %s", (patch_name,))
+    if cur.fetchone():
+        return
+    cur.execute("SELECT seller_user_id, name, org, role, email FROM partner_contacts ORDER BY id")
+    made = {}
+    for seller_id, name, org, role, email in cur.fetchall():
+        kind = "channel" if any(w in (role or "").lower() for w in ("resell", "channel")) else "alliance"
+        key = (seller_id, (org or "").strip().lower(), kind)
+        if key not in made:
+            cur.execute(
+                "INSERT INTO seller_accounts (owner_user_id, kind, company_name) VALUES (%s, %s, %s) "
+                "RETURNING id", (seller_id, kind, (org or name).strip()))
+            made[key] = cur.fetchone()[0]
+        cur.execute(
+            "INSERT INTO tracked_contacts (account_id, side, name, title, email) "
+            "VALUES (%s, 'theirs', %s, %s, %s)", (made[key], name, role or "", email or ""))
+    cur.execute(
+        "INSERT INTO _data_patches (name, applied_at) VALUES (%s, to_char(now(), 'YYYY-MM-DD HH24:MI:SS'))",
+        (patch_name,))
 
 
 if __name__ == "__main__":

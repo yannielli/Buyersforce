@@ -1,0 +1,40 @@
+{# Contract terms and price history. Vars: record, terms_url, keep_one, price. #}
+<div class="card">
+  {% if not record.terms %}<p class="hint">No contract dates yet.</p>{% endif %}
+  {% for t in record.terms %}
+  <details class="term-row">
+    <summary>
+      <strong>{{ t.start_date|day }} – {{ t.end_date|day }}</strong>
+      <span>{{ t.price|money }}</span>
+      {% if record.current and t.id == record.current.id %}<span class="badge badge-good">Current term</span>
+      {% elif record.current and t.start_date > record.current.start_date %}<span class="badge badge-brand">Upcoming</span>
+      {% else %}<span class="badge badge-neutral">Past</span>{% endif %}
+      <span class="hint">{{ t.notes }}</span>
+      <span class="hint">Edit</span>
+    </summary>
+    <form method="post" action="{{ terms_url }}">
+      <input type="hidden" name="term_id" value="{{ t.id }}">
+      <div class="form-row">
+        <div class="field"><label>Start date</label><input type="date" name="start_date" required value="{{ t.start_date }}"></div>
+        <div class="field"><label>Expiration date</label><input type="date" name="end_date" required value="{{ t.end_date }}"></div>
+        <div class="field"><label>Price ($)</label><input type="text" name="price" inputmode="decimal" value="{{ t.price if t.price is not none else '' }}"></div>
+      </div>
+      <div class="field"><label>Term notes</label><input type="text" name="term_notes" value="{{ t.notes }}"></div>
+      <button class="btn btn-secondary btn-sm" type="submit">Save term</button>
+      {% if record.terms|length > 1 or not keep_one %}<button class="btn btn-ghost btn-sm" type="submit" name="delete" value="1" formnovalidate onclick="return confirm('Delete this term from the history?');">Delete term</button>{% endif %}
+    </form>
+  </details>
+  {% endfor %}
+  <details>
+    <summary class="btn btn-primary btn-sm">+ Add a new term</summary>
+    <form method="post" action="{{ terms_url }}" style="margin-top:12px;">
+      <div class="form-row">
+        <div class="field"><label>Start date</label><input type="date" name="start_date" required></div>
+        <div class="field"><label>Expiration date</label><input type="date" name="end_date" required></div>
+        <div class="field"><label>Price ($)</label><input type="text" name="price" inputmode="decimal" value="{{ price|default('') }}"></div>
+      </div>
+      <div class="field"><label>Term notes</label><input type="text" name="term_notes"></div>
+      <button class="btn btn-secondary btn-sm" type="submit">Add term</button>
+    </form>
+  </details>
+</div>

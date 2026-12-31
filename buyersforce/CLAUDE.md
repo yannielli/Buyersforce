@@ -1375,6 +1375,19 @@ Known rough edges worth remembering, not yet fixed:
   same-domain, same-role coworkers they share it with. "Active deals" =
   any unarchived deal not in the "Close" stage. Seller contact picker only
   offers buyers who have engaged with the company.
+- **Seller "My Network" (2026-12-31)**, in `tracking.py`, tables
+  `seller_accounts` (kind customer / channel / alliance), `account_terms`,
+  `seller_account_shares`, `seller_invites`. Private like Deals, and **never
+  shown to buyers, even once they join**. Sellers may type in anyone. A
+  contact who isn't connected shows "Not connected on BuyersForce" and an
+  "Invite to BuyersForce" button -- deliberately identical for non-members and
+  unconnected buyers, so neither can be told apart; inviting connects nobody.
+  "Resellers" are called channel partners; systems integrators go under
+  channel or alliance. Old `partner_contacts` rows were copied once; the table
+  is unused. Deals end "Closed Won" (adds the
+  customer to My Network) or "Closed Lost" (archives the deal); plain
+  "Closed" is only for deals closed before that split. My Company has sub-tabs (Profile, Products, News & Awards, Team).
+  Manage, Deals and Customers rows all have Edit and Archive.
 - **Privacy rule (Kj, 2026-12-29): a seller may only see or pick a buyer who
   has connected** -- "Invite to connect" on the vendor profile
   (`vendor_connections`), or the buyer messaged or requested a meeting.
