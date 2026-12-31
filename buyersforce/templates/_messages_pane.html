@@ -264,7 +264,7 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
 {% endmacro %}
 
 {% macro earlier_button(messages) %}
-<button type="button" class="btn btn-ghost btn-sm mp-earlier" data-before="{{ (messages|last).id }}">Show earlier messages</button>
+<button type="button" class="btn btn-sm mp-earlier" data-before="{{ (messages|last).id }}">Show earlier messages</button>
 {% endmacro %}
 
 {% macro bubble(m, new_after=none) %}
