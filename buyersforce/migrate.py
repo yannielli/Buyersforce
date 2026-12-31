@@ -120,6 +120,7 @@ def run_migrations():
             _add_vendor_connections_2026_12_29(cur)
             _add_lead_acceptance_2026_12_29(cur)
             _add_calendar_tables_2026_12_30(cur)
+            _add_notification_choices_2026_12_31(cur)
             cur.execute("ALTER TABLE calendar_attendees ADD COLUMN IF NOT EXISTS token TEXT")
             cur.execute(
                 """CREATE TABLE IF NOT EXISTS calendar_feeds (
@@ -2727,6 +2728,18 @@ def _load_sample_admin_messages_2026_12_27(cur):
 def _add_messages_body_html_column_2026_12_31(cur):
     """Formatted copy of a message; `body` stays the plain text."""
     cur.execute("ALTER TABLE messages ADD COLUMN IF NOT EXISTS body_html TEXT")
+
+
+def _add_notification_choices_2026_12_31(cur):
+    """Email choices on Account. Message emails stay on, as they were;
+    reminder emails are opt-in."""
+    cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_messages INTEGER NOT NULL DEFAULT 1")
+    cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_message_text INTEGER NOT NULL DEFAULT 1")
+    cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_meetings INTEGER NOT NULL DEFAULT 0")
+    cur.execute(
+        "CREATE TABLE IF NOT EXISTS calendar_reminder_emails ("
+        "user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, "
+        "alarm_key TEXT NOT NULL, sent_at TEXT NOT NULL, PRIMARY KEY (user_id, alarm_key))")
 
 
 if __name__ == "__main__":

@@ -1668,3 +1668,10 @@ details.outreach form { margin-top: 12px; }
 .mp-filter-now a { color: var(--brand); font-weight: 700; }
 .mp-archived-hint { margin: 2px 14px 4px; }
 @media (max-width: 860px) { .mp-sidebar { flex-basis: auto; max-width: none; } }
+
+/* Account > Notifications */
+.notify-opt { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; cursor: pointer; }
+.notify-opt input { width: auto; margin: 3px 0 0; }
+.notify-opt strong { display: block; font-size: 14px; }
+.notify-opt .hint { display: block; }
+.notify-sub { padding-left: 28px; }

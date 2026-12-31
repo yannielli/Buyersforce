@@ -12,6 +12,7 @@
 <div class="tabs">
   <a href="{{ url_for('account', tab='profile') }}" class="{{ 'active' if tab == 'profile' }}">Profile</a>
   <a href="{{ url_for('account', tab='password') }}" class="{{ 'active' if tab == 'password' }}">Password</a>
+  <a href="{{ url_for('account', tab='notifications') }}" class="{{ 'active' if tab == 'notifications' }}">Notifications</a>
   {% if g.user.role == 'buyer' %}
   <a href="{{ url_for('account', tab='blocked') }}" class="{{ 'active' if tab == 'blocked' }}">Blocked Vendors</a>
   {% endif %}
@@ -69,6 +70,21 @@
       </div>
     </div>
     <button class="btn btn-primary" type="submit">Update password</button>
+  </form>
+</div>
+
+{% elif tab == 'notifications' %}
+<div class="card" style="max-width:640px;">
+  <h3 style="font-size:15px;">Email notifications</h3>
+  <p class="hint" style="margin-bottom:14px;">Sent to {{ g.user.email }}.</p>
+  <form method="post" action="{{ url_for('account_notifications') }}">
+    <label class="notify-opt"><input type="checkbox" name="notify_messages" value="1" {{ 'checked' if g.user.notify_messages }}>
+      <span><strong>New messages</strong><span class="hint">At most one every 20 minutes for each conversation.</span></span></label>
+    <label class="notify-opt notify-sub"><input type="checkbox" name="notify_message_text" value="1" {{ 'checked' if g.user.notify_message_text }}>
+      <span><strong>Show the message in the email</strong><span class="hint">Untick to be told only who wrote. Better for privacy.</span></span></label>
+    <label class="notify-opt"><input type="checkbox" name="notify_meetings" value="1" {{ 'checked' if g.user.notify_meetings }}>
+      <span><strong>Meeting and task reminders</strong><span class="hint">Sent at the reminder time set on each calendar item, even when BuyersForce is closed.</span></span></label>
+    <button class="btn btn-primary btn-sm" type="submit" style="margin-top:12px;">Save notifications</button>
   </form>
 </div>
 

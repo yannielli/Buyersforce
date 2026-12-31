@@ -1,6 +1,7 @@
 -- BuyersForce schema (PostgreSQL)
 
 DROP TABLE IF EXISTS calendar_marks CASCADE;
+DROP TABLE IF EXISTS calendar_reminder_emails CASCADE;
 DROP TABLE IF EXISTS calendar_feeds CASCADE;
 DROP TABLE IF EXISTS calendar_attendees CASCADE;
 DROP TABLE IF EXISTS calendar_events CASCADE;
@@ -96,6 +97,10 @@ CREATE TABLE users (
     photo_data_url TEXT,
     -- A buyer's company logo (sellers use their vendor listing's logo).
     company_logo_data_url TEXT,
+    -- Account > Notifications (email)
+    notify_messages INTEGER NOT NULL DEFAULT 1,
+    notify_message_text INTEGER NOT NULL DEFAULT 1,
+    notify_meetings INTEGER NOT NULL DEFAULT 0,
     -- 'revoked' (added 2026-09-28): an admin removed this user's access after it was active -- see app.py's admin_users_revoke/admin_users_restore. Reversible, same as vendors.status = 'removed'.
     account_status TEXT NOT NULL DEFAULT 'active' CHECK (account_status IN ('pending', 'active', 'denied', 'revoked')),
     -- Per-account light/dark toggle, set from Account > Profile >
@@ -750,6 +755,13 @@ CREATE TABLE calendar_marks (
 CREATE TABLE calendar_feeds (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     token TEXT NOT NULL UNIQUE
+);
+
+CREATE TABLE calendar_reminder_emails (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    alarm_key TEXT NOT NULL,
+    sent_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, alarm_key)
 );
 
 CREATE TABLE meeting_rooms (

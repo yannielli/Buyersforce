@@ -862,6 +862,11 @@ def register(app, core):
     @core.login_required
     def calendar_reminders():
         """Alarms that are due now. Asked for by every open page."""
+        return jsonify({"due": [{k: a[k] for k in ("key", "title", "when", "join_url", "url")}
+                                for a in due_alarms()]})
+
+    def due_alarms():
+        """g.user's alarms that are due now (also used to email them)."""
         tz = viewer_tz()
         now = datetime.now(tz).replace(tzinfo=None)
         own = {r["event_id"]: r["reminder_minutes"] for r in dbm.query(
@@ -894,8 +899,9 @@ def register(app, core):
                         "join_url": ev["join_url"],
                         "url": url_for(schedule_endpoint(g.user), view="day",
                                        date=start.date().isoformat()),
+                        "kind": ev["kind"], "now": now, "rings": alarm_from - timedelta(minutes=lead),
                     })
-        return jsonify({"due": due})
+        return due
 
     # ------------------------------------------------------------ saving
 
@@ -1177,3 +1183,5 @@ def register(app, core):
     def calendar_room_delete(room_id):
         dbm.execute("DELETE FROM meeting_rooms WHERE id=? AND user_id=?", (room_id, g.user["id"]))
         return jsonify({"ok": True})
+
+    return due_alarms

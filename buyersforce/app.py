@@ -26,6 +26,7 @@ import tracking
 import emailer
 import ai_assistant
 import richtext
+import reminder_mailer
 
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "buyersforce-dev-secret-key-demo-only")
@@ -1498,7 +1499,7 @@ def complete_profile():
 @login_required
 def account():
     tab = request.args.get("tab", "profile")
-    if tab not in ("profile", "password", "blocked") or (tab == "blocked" and g.user["role"] != "buyer"):
+    if tab not in ("profile", "password", "notifications", "blocked") or (tab == "blocked" and g.user["role"] != "buyer"):
         tab = "profile"
     blocked = []
     if g.user["role"] == "buyer":
@@ -1529,6 +1530,18 @@ def account_profile():
     else:
         flash("Profile updated.", "success")
     return redirect(url_for("account", tab="profile"))
+
+
+@app.route("/app/account/notifications", methods=("POST",))
+@login_required
+def account_notifications():
+    dbm.execute(
+        "UPDATE users SET notify_messages=?, notify_message_text=?, notify_meetings=? WHERE id=?",
+        (*(1 if request.form.get(name) else 0
+           for name in ("notify_messages", "notify_message_text", "notify_meetings")), g.user["id"]),
+    )
+    flash("Notification choices saved.", "success")
+    return redirect(url_for("account", tab="notifications"))
 
 
 @app.route("/app/account/theme", methods=("POST",))
@@ -4236,112 +4249,95 @@ def messages_poll(thread_id):
 MESSAGE_ALERT_QUIET_GAP = timedelta(minutes=20)
 
 
-def _resolve_message_recipient(thread, sender_user_id):
-    """Who to alert about a new message in `thread`, given who just sent
-    it -- either a users row (a fellow BuyersForce member) or a plain
-    {"external_name", "external_email"} dict (someone reached by email
-    who isn't a member). Returns None when there's no single other
-    party to safely alert this way: every thread type except 'direct'
-    (a 'vendor' or 'teammate' thread can have more than one person who'd
-    reasonably want a ping -- e.g. every teammate on a company's side --
-    and guessing the "right" one isn't safe to do here; left for a
-    future pass if that's ever wanted), or a 'direct' thread with no
-    distinguishable other side (shouldn't happen, but this never alerts
-    the sender themselves).
-
-    Mirrors the exact same participant-resolution thread_display_info
-    already uses for its "pending_email" / "direct" cases above, so this
-    reads the same "who's on the other side" logic the rest of the app
-    already trusts, rather than a second, possibly-diverging version of
-    it.
-    """
-    if thread["type"] != "direct":
-        return None
-    if thread["participant_b_id"]:
-        other_id = (
-            thread["participant_b_id"] if thread["participant_a_id"] == sender_user_id
-            else thread["participant_a_id"]
-        )
-        if other_id == sender_user_id:
-            return None
-        return dbm.query("SELECT * FROM users WHERE id=?", (other_id,), one=True)
-    if thread["external_email"]:
-        return {"external_name": thread["external_name"], "external_email": thread["external_email"]}
-    return None
+def _message_recipients(thread, sender_user_id):
+    """Everyone else to alert about a new message: the people who can open
+    the conversation (same rules as _load_thread_for_user), active accounts
+    only. A direct thread with someone not on BuyersForce also gives their
+    {"external_name", "external_email"}."""
+    ids = {r["user_id"] for r in dbm.query(
+        "SELECT user_id FROM thread_participants WHERE thread_id=?", (thread["id"],))}
+    external = None
+    if thread["type"] == "direct":
+        ids |= {thread["participant_a_id"], thread["participant_b_id"]}
+        if not thread["participant_b_id"] and thread["external_email"]:
+            external = {"external_name": thread["external_name"], "external_email": thread["external_email"]}
+    elif thread["type"] == "vendor":
+        ids.add(thread["buyer_user_id"])
+        vendor = dbm.query("SELECT seller_user_id FROM vendors WHERE id=?", (thread["vendor_id"],), one=True)
+        if vendor:
+            ids.add(vendor["seller_user_id"])
+    ids -= {None, sender_user_id}
+    members = []
+    for user_id in sorted(ids):
+        user = dbm.query("SELECT * FROM users WHERE id=?", (user_id,), one=True)
+        if user and user["account_status"] == "active":
+            members.append(user)
+    return members + ([external] if external else [])
 
 
 def notify_new_message(thread_id, sender_user_id, body):
-    """Fire-and-forget external ("outside BuyersForce") alert email to
-    the other party in a thread, right after a new message is inserted
-    into it -- Kj's "all messaging" ask. Throttled per (recipient,
-    thread) by MESSAGE_ALERT_QUIET_GAP so an active back-and-forth
-    doesn't flood an inbox; the first message of a brand-new thread, or
-    the first one after a quiet gap, always gets through.
-
-    Covers BOTH a fellow BuyersForce member (who never got any message
-    email at all before this) and a non-member reached by email (who,
-    before this, was only ever alerted once, on the thread's very first
-    message -- see get_or_create_external_thread/messages_start -- this
-    generalizes that into the same quiet-gap rule everyone else gets,
-    so a reply after they've gone quiet for a while now reaches them
-    too). Deliberately scoped to 'direct' threads only -- see
-    _resolve_message_recipient. Safe (and a cheap no-op) to call after
-    ANY message insert, anywhere in this file, regardless of that
-    thread's actual type.
-
-    Never raises: a notification failure must never break the message
-    send it's riding along with, so every error is caught and logged
-    instead.
-    """
+    """Email alert to the others in a conversation after a new message.
+    Members choose in Account > Notifications whether to get it and whether
+    it quotes the message. At most one per person per conversation each
+    MESSAGE_ALERT_QUIET_GAP. Never raises: a failed alert must not break
+    the send it rides along with."""
     try:
         thread = dbm.query("SELECT * FROM threads WHERE id=?", (thread_id,), one=True)
-        if not thread:
-            return
-        recipient = _resolve_message_recipient(thread, sender_user_id)
-        if not recipient:
-            return
         sender = dbm.query("SELECT * FROM users WHERE id=?", (sender_user_id,), one=True)
-        if not sender:
+        if not thread or not sender:
             return
-
-        is_member = "id" in recipient
-        now = datetime.utcnow()
-        if is_member:
-            read_row = dbm.query(
-                "SELECT * FROM thread_reads WHERE user_id=? AND thread_id=?",
-                (recipient["id"], thread_id), one=True,
-            )
-            last_alert = read_row["last_alert_sent_at"] if read_row else None
-        else:
-            last_alert = thread["pending_email_sent_at"]
-
-        if last_alert:
-            last_alert_dt = datetime.strptime(last_alert, "%Y-%m-%d %H:%M:%S")
-            if now - last_alert_dt < MESSAGE_ALERT_QUIET_GAP:
-                return
-
-        if is_member:
-            thread_url = url_for(_thread_route_for(recipient), thread_id=thread_id, _external=True)
-            sent = emailer.send_member_message_alert(recipient["email"], sender, body, thread_url)
-        else:
-            signup_url = url_for("signup", _external=True)
-            sent = emailer.send_message_notification(recipient["external_email"], sender, body, signup_url)
-
-        if not sent:
-            return
-        now_str = now.strftime("%Y-%m-%d %H:%M:%S")
-        if is_member:
-            dbm.execute(
-                "INSERT INTO thread_reads (user_id, thread_id, last_read_message_id, last_alert_sent_at) "
-                "VALUES (?, ?, 0, ?) "
-                "ON CONFLICT (user_id, thread_id) DO UPDATE SET last_alert_sent_at = EXCLUDED.last_alert_sent_at "
-                "RETURNING user_id",
-                (recipient["id"], thread_id, now_str),
-            )
-        else:
-            dbm.execute("UPDATE threads SET pending_email_sent_at=? WHERE id=?", (now_str, thread_id))
+        recipients = _message_recipients(thread, sender_user_id)
     except Exception as exc:
         print(f"[notify_new_message] failed (non-fatal): {exc}", flush=True)
+        return
+    for recipient in recipients:
+        try:
+            _alert_one(thread, sender, recipient, body)
+        except Exception as exc:
+            print(f"[notify_new_message] failed (non-fatal): {exc}", flush=True)
+
+
+def _alert_one(thread, sender, recipient, body):
+    thread_id = thread["id"]
+    is_member = "id" in recipient
+    if is_member and not recipient["notify_messages"]:
+        return
+    now = datetime.utcnow()
+    if is_member:
+        read_row = dbm.query(
+            "SELECT * FROM thread_reads WHERE user_id=? AND thread_id=?",
+            (recipient["id"], thread_id), one=True,
+        )
+        last_alert = read_row["last_alert_sent_at"] if read_row else None
+    else:
+        last_alert = thread["pending_email_sent_at"]
+
+    if last_alert:
+        last_alert_dt = datetime.strptime(last_alert, "%Y-%m-%d %H:%M:%S")
+        if now - last_alert_dt < MESSAGE_ALERT_QUIET_GAP:
+            return
+
+    if is_member:
+        thread_url = url_for(_thread_route_for(recipient), thread_id=thread_id, _external=True)
+        sent = emailer.send_member_message_alert(
+            recipient["email"], sender, body if recipient["notify_message_text"] else None, thread_url)
+    else:
+        signup_url = url_for("signup", _external=True)
+        sent = emailer.send_message_notification(recipient["external_email"], sender, body, signup_url)
+
+    if not sent:
+        return
+    now_str = now.strftime("%Y-%m-%d %H:%M:%S")
+    if is_member:
+        dbm.execute(
+            "INSERT INTO thread_reads (user_id, thread_id, last_read_message_id, last_alert_sent_at) "
+            "VALUES (?, ?, 0, ?) "
+            "ON CONFLICT (user_id, thread_id) DO UPDATE SET last_alert_sent_at = EXCLUDED.last_alert_sent_at "
+            "RETURNING user_id",
+            (recipient["id"], thread_id, now_str),
+        )
+    else:
+        dbm.execute("UPDATE threads SET pending_email_sent_at=? WHERE id=?", (now_str, thread_id))
 
 
 @app.route("/app/messages/new")
@@ -10097,7 +10093,11 @@ def seller_partners():
 
 
 tracking.register(app, sys.modules[__name__])
-calendar_pages.register(app, sys.modules[__name__])
+due_alarms = calendar_pages.register(app, sys.modules[__name__])
+
+# Only where email is set up (the live site), so local copies never send.
+if os.environ.get("RESEND_API_KEY"):
+    reminder_mailer.start(app, due_alarms)
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=5055, debug=True)

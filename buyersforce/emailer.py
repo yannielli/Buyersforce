@@ -415,17 +415,40 @@ def send_member_message_alert(to_email, sender, body, thread_url):
     the support-ticket alert above, which she actually triaged.
     """
     subject = f"{sender['name']} sent you a message on BuyersForce"
+    # body is None when the recipient asked for no message text in email.
+    quoted = f":\n\n\"{body}\"" if body is not None else "."
     text = (
-        f"{sender['name']} ({sender['company']}) sent you a message on BuyersForce:\n\n"
-        f"\"{body}\"\n\n"
+        f"{sender['name']} ({sender['company']}) sent you a message on BuyersForce{quoted}\n\n"
         f"Reply here: {thread_url}"
     )
     html = (
         f"<p>{html_lib.escape(sender['name'])} ({html_lib.escape(sender['company'])}) sent you a message on "
-        f"BuyersForce:</p>"
-        f"<blockquote style=\"margin:0 0 16px; padding:8px 12px; border-left:3px solid #ccc; "
-        f"color:#111;\">{html_lib.escape(body)}</blockquote>"
-        f"<p><a href=\"{html_lib.escape(thread_url)}\" style=\"color:teal; font-weight:600;\">Reply on "
+        f"BuyersForce.</p>"
+        + (f"<blockquote style=\"margin:0 0 16px; padding:8px 12px; border-left:3px solid #ccc; "
+           f"color:#111; white-space:pre-wrap;\">{html_lib.escape(body)}</blockquote>"
+           if body is not None else "")
+        + f"<p><a href=\"{html_lib.escape(thread_url)}\" style=\"color:teal; font-weight:600;\">Reply on "
         f"BuyersForce &rarr;</a></p>"
+    )
+    return send_email(to_email, subject, text, html=html)
+
+
+def send_reminder(to_email, title, when, kind, join_url, calendar_url):
+    """A calendar reminder, for people who turned that on in Account."""
+    link = join_url if (join_url or "").lower().startswith(("https://", "http://")) else ""
+    subject = f"Reminder: {title} ({when})"
+    text = f"Your {kind} is coming up.\n\n{title}\n{when}\n"
+    if link:
+        text += f"Join: {link}\n"
+    text += (f"\nOpen your calendar: {calendar_url}\n\n"
+             "To stop these emails, go to Account > Notifications in BuyersForce.")
+    html = (
+        f"<p>Your {kind} is coming up.</p>"
+        f"<p><strong>{html_lib.escape(title)}</strong><br>{html_lib.escape(when)}</p>"
+        + (f"<p><a href=\"{html_lib.escape(link)}\">Join the meeting</a></p>" if link else "")
+        + f"<p><a href=\"{html_lib.escape(calendar_url)}\" style=\"color:teal; font-weight:600;\">"
+          "Open your calendar &rarr;</a></p>"
+          "<p style=\"color:#777; font-size:12px;\">To stop these emails, go to Account &gt; "
+          "Notifications in BuyersForce.</p>"
     )
     return send_email(to_email, subject, text, html=html)

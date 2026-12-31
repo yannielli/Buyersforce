@@ -1407,3 +1407,10 @@ Known rough edges worth remembering, not yet fixed:
 - **Messages filter bar (2026-12-31)**: `_filter_rail.html`, narrow icon column
   left of the list (All, Unread, Flagged, To-Dos, Categories, Archived),
   replacing the word tabs; filtering is in `messages.js`.
+- **Email notifications (2026-12-31)**: Account > Notifications. Message alerts
+  now cover every conversation type and are on by default (with or without the
+  message text); meeting/task reminder emails are opt-in, sent by a once-a-minute
+  thread in each web worker (`reminder_mailer.py`, only when RESEND_API_KEY is
+  set). Meetings made from a conversation or a vendor request have no reminder
+  time, so none is emailed. Supersedes the "only direct threads" rough edge above.
+  Text alerts are deferred (Pre-Launch Checklist).
