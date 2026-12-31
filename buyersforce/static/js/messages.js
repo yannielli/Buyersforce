@@ -317,11 +317,26 @@
   let loading = null;
   let shownPath = window.location.pathname + window.location.search;
 
+  // The BuyersForce atom over the conversation, if it takes more than a moment.
+  let waiting = null;
+  const showLoading = () => {
+    const pane = shell.querySelector(".mp-detail");
+    const atom = document.getElementById("bf-nav-loading");
+    if (!pane || !atom || pane.querySelector(".mp-loading")) return;
+    const cover = document.createElement("div");
+    cover.className = "mp-loading";
+    cover.setAttribute("role", "status");
+    cover.append(...[...atom.children].map((child) => child.cloneNode(true)));
+    pane.appendChild(cover);
+  };
+
   // Gets the other conversation's page and puts its Messages panel on screen.
   // Anything unexpected (signed out, no access, offline) loads it normally.
   const show = async (href, addToHistory) => {
     if (loading) loading.abort();
     const request = loading = new AbortController();
+    clearTimeout(waiting);
+    waiting = setTimeout(showLoading, 150);
     let next;
     let page;
     try {
@@ -331,9 +346,11 @@
       next = page.querySelector(".mp-shell");
       if (!next) throw new Error("not a conversation");
     } catch (e) {
-      if (e.name !== "AbortError") window.location.href = href;
+      if (e.name !== "AbortError") { clearTimeout(waiting); window.location.href = href; }
       return;
     }
+    if (request !== loading) return; // a later click has taken over
+    clearTimeout(waiting);
     const oldScroll = shell.querySelector(".mp-scroll");
     const top = oldScroll ? oldScroll.scrollTop : 0;
     const oldSearch = document.getElementById("mp-search");

@@ -1675,3 +1675,8 @@ details.outreach form { margin-top: 12px; }
 .notify-opt strong { display: block; font-size: 14px; }
 .notify-opt .hint { display: block; }
 .notify-sub { padding-left: 28px; }
+
+/* Messages: the loading atom over a conversation that is still opening */
+.mp-detail { position: relative; }
+.mp-loading { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: var(--overlay-scrim); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.mp-loading .bf-nav-loading-mark svg { width: 88px; height: 88px; display: block; }
