@@ -1690,8 +1690,9 @@ details.outreach form { margin-top: 12px; }
   html:has(body.app-fit) { overflow: hidden; overscroll-behavior: none; }
   body.app-fit { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
   body.app-fit > .topbar { flex: 0 0 auto; }
-  body.app-fit > .site-footer { display: none; }
-  body.app-fit > main.page { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; padding-top: 20px; padding-bottom: 20px; overflow-y: auto; }
+  body.app-fit > .site-footer { flex: 0 0 auto; margin-top: 0; }
+  body.app-fit .site-footer-inner { max-width: 1320px; padding: 6px 24px; font-size: 12px; }
+  body.app-fit > main.page { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; padding-top: 14px; padding-bottom: 10px; overflow-y: auto; }
   body.app-fit > main.page > * { flex-shrink: 0; }
   body.app-fit > main.page > .mp-shell { flex: 1 1 0; height: auto; min-height: 0; max-height: none; }
   body.app-fit > main.page > .cal-scroll { flex: 1 1 0; min-height: 320px; overflow: auto; overscroll-behavior: contain; }
