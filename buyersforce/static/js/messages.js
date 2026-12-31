@@ -170,15 +170,28 @@
     if (["categorize", "todo", "meeting"].includes(action)) openDialog(action);
   });
 
-  // Search box and category filter work together.
+  // Search box and the filter bar work together. A filter is "" (all),
+  // "unread", "flagged", "todo" or "cat:<name>".
   const search = document.getElementById("mp-search");
-  const catTab = document.querySelector(".mp-cat-tab");
+  const rail = document.getElementById("mp-rail");
   const catButton = document.getElementById("mp-cat-button");
   const catList = document.getElementById("mp-cat-list");
+  const filterNow = document.getElementById("mp-filter-now");
   const noMatch = document.getElementById("mp-no-match");
-  const allTab = document.querySelector(".mp-archive-toggle .folder-tabs a");
-  let category = sessionStorage.getItem("mpCategory") || "";
+  const listPage = document.getElementById("mp-rail-all").href;
+  let filter = sessionStorage.getItem("mpFilter") || "";
+  if (archivedView) filter = "";
   let bodyHits = new Set();
+  const passes = (row) => {
+    if (!filter) return true;
+    // The open conversation stays listed, even once reading it clears "unread".
+    if (row.classList.contains("active")) return true;
+    if (filter === "unread") return row.dataset.unread === "1";
+    if (filter === "flagged") return row.dataset.flagged === "1";
+    if (filter === "todo") return row.dataset.todo === "1";
+    return JSON.parse(row.dataset.categories).includes(filter.slice(4));
+  };
+  const filterName = () => ({ unread: "Unread", flagged: "Flagged", todo: "To-Dos" })[filter] || filter.slice(4);
 
   // Which sections are folded away, remembered on this device.
   let collapsed = [];
@@ -188,13 +201,11 @@
     const q = search.value.trim().toLowerCase();
     let shown = 0;
     rows.forEach((row) => {
-      const inCategory = !category
-        || (category === "To-Dos" ? row.dataset.todo === "1" : JSON.parse(row.dataset.categories).includes(category));
       const matches = !q || row.dataset.search.includes(q) || bodyHits.has(Number(row.dataset.threadId));
-      row.hidden = !(inCategory && matches);
+      row.hidden = !(passes(row) && matches);
       if (!row.hidden) shown += 1;
     });
-    const filtering = Boolean(q || category);
+    const filtering = Boolean(q || filter);
     scroll.querySelectorAll(".mp-section-head").forEach((head) => {
       // Searching or filtering opens every section so no match stays hidden.
       const closed = !filtering && collapsed.includes(head.dataset.section);
@@ -218,9 +229,14 @@
       badge.hidden = !(closed && unread);
     });
     noMatch.hidden = !(filtering && shown === 0);
-    catTab.classList.toggle("active", Boolean(category));
-    allTab.classList.toggle("active", !category && !archivedView);
-    catButton.querySelector("span").textContent = category || "Category";
+    rail.querySelectorAll("[data-filter]").forEach((button) => {
+      button.classList.toggle("active", !archivedView && button.dataset.filter === filter);
+    });
+    catButton.classList.toggle("active", filter.startsWith("cat:"));
+    if (!archivedView) {
+      filterNow.hidden = !filter;
+      filterNow.querySelector("strong").textContent = filterName();
+    }
   };
 
   scroll.querySelectorAll(".mp-section-head").forEach((head) => {
@@ -232,16 +248,25 @@
     });
   });
 
-  catButton.addEventListener("click", (e) => { e.stopPropagation(); catList.hidden = !catList.hidden; });
-  catList.addEventListener("click", (e) => {
-    if (!e.target.dataset.category) return;
-    category = e.target.dataset.category;
-    sessionStorage.setItem("mpCategory", category);
-    catList.hidden = true;
-    apply();
+  catButton.addEventListener("click", (e) => {
+    e.stopPropagation();
+    catList.hidden = !catList.hidden;
+    catButton.setAttribute("aria-expanded", String(!catList.hidden));
   });
-  document.addEventListener("click", (e) => { if (!catList.contains(e.target)) catList.hidden = true; });
-  allTab.addEventListener("click", () => sessionStorage.removeItem("mpCategory"));
+  const closeCategories = () => { catList.hidden = true; catButton.setAttribute("aria-expanded", "false"); };
+  document.addEventListener("click", (e) => { if (!catList.contains(e.target)) closeCategories(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCategories(); });
+  document.querySelectorAll("[data-filter]").forEach((button) => {
+    button.addEventListener("click", (e) => {
+      filter = button.dataset.filter;
+      sessionStorage.setItem("mpFilter", filter);
+      closeCategories();
+      // Filters are for current conversations, so leave Archived to use one.
+      if (archivedView) { if (button.tagName !== "A") window.location.href = listPage; return; }
+      e.preventDefault();
+      apply();
+    });
+  });
 
   let timer = null;
   search.addEventListener("input", () => {

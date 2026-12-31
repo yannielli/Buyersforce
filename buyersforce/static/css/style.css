@@ -795,8 +795,6 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand); out
 }
 .mp-sidebar-head h1 { font-size: 17px; margin: 0; display: flex; align-items: center; gap: 6px; }
 .mp-sidebar-head .badge { font-size: 11px; padding: 1px 7px; }
-.mp-archive-toggle { flex: 0 0 auto; padding: 0 14px; }
-.mp-archive-toggle .folder-tabs { margin-bottom: 6px; }
 .mp-scroll { flex: 1 1 auto; overflow-y: auto; padding: 0 10px 16px; min-height: 0; }
 
 .mp-section-head {
@@ -1393,14 +1391,6 @@ html[data-theme="dark"] .mp-popover { box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
   width: 100%; padding: 7px 10px; font-size: 13px; font-family: inherit; border-radius: 8px;
   border: 1px solid var(--border); background: var(--surface-raised); color: var(--ink-primary);
 }
-.mp-archive-toggle .folder-tabs a, .mp-cat-tab > button { white-space: nowrap; }
-.mp-archive-toggle .folder-tabs a { margin-right: 16px; }
-.mp-cat-tab { position: relative; margin-right: 16px; }
-.mp-cat-tab > button {
-  background: none; border: none; cursor: pointer; font-family: inherit; padding: 9px 0;
-  font-size: 14px; font-weight: 600; color: var(--ink-muted); max-width: 110px; overflow: hidden; text-overflow: ellipsis;
-}
-.mp-cat-tab.active > button { color: var(--brand); }
 .mp-cat-list, .mp-menu {
   background: var(--surface-raised); border: 1px solid var(--gridline); border-radius: var(--radius-md);
   box-shadow: 0 8px 24px rgba(11,11,11,0.18); padding: 4px; z-index: 40;
@@ -1431,7 +1421,6 @@ html[data-theme="dark"] .mp-popover { box-shadow: 0 8px 24px rgba(0,0,0,0.45); }
 .mp-dialog h3 { margin: 0 0 12px; font-size: 16px; }
 .mp-dialog .field { margin-top: 10px; }
 .mp-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-.mp-cat-tab { align-self: stretch; display: flex; align-items: center; }
 /* Keep rows uncluttered: meeting and more-actions buttons appear on hover
    (always visible on touch screens, which have no right-click). */
 @media (hover: hover) {
@@ -1659,3 +1648,23 @@ details.outreach form { margin-top: 12px; }
 .msg-body ul, .composer-input ul { margin: 2px 0; padding-left: 20px; white-space: normal; list-style: disc; }
 .msg-body ol, .composer-input ol { list-style: decimal; }
 .msg-body li, .composer-input li { white-space: pre-wrap; }
+
+/* Messages: narrow icon filter bar down the left of the conversation list */
+.mp-sidebar { flex-basis: 380px; max-width: 380px; flex-direction: row; }
+.mp-sidebar-main { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.mp-rail { flex: 0 0 48px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 0; border-right: 1px solid var(--gridline); background: var(--page); }
+.mp-rail-item { position: relative; display: inline-flex; }
+.mp-rail-bottom { margin-top: auto; }
+.mp-rail-btn { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--ink-muted); cursor: pointer; font: inherit; }
+.mp-rail-btn svg { width: 19px; height: 19px; }
+.mp-rail-btn:hover { background: var(--brand-tint); color: var(--ink-primary); }
+.mp-rail-btn.active { background: var(--brand-tint); color: var(--brand); }
+.mp-rail-tip { position: absolute; left: 44px; top: 50%; transform: translateY(-50%); z-index: 45; padding: 4px 9px; border-radius: 6px; background: var(--ink-primary); color: var(--page); font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; opacity: 0; visibility: hidden; }
+.mp-rail-btn:hover + .mp-rail-tip, .mp-rail-btn:focus-visible + .mp-rail-tip { opacity: 1; visibility: visible; }
+.mp-rail-btn[aria-expanded="true"] + .mp-rail-tip { visibility: hidden; }
+.mp-rail .mp-cat-list { top: 0; left: 44px; }
+.mp-filter-now { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 14px 4px; padding: 5px 10px; border-radius: 8px; background: var(--brand-tint); font-size: 12.5px; }
+.mp-filter-now[hidden] { display: none; }
+.mp-filter-now a { color: var(--brand); font-weight: 700; }
+.mp-archived-hint { margin: 2px 14px 4px; }
+@media (max-width: 860px) { .mp-sidebar { flex-basis: auto; max-width: none; } }

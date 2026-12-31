@@ -1404,3 +1404,6 @@ Known rough edges worth remembering, not yet fixed:
   unsupported). `messages.body` stays plain text (search, emails, previews);
   `body_html` holds the formatted copy and only ever goes in or out through
   `richtext.clean()`.
+- **Messages filter bar (2026-12-31)**: `_filter_rail.html`, narrow icon column
+  left of the list (All, Unread, Flagged, To-Dos, Categories, Archived),
+  replacing the word tabs; filtering is in `messages.js`.

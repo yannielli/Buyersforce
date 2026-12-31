@@ -180,6 +180,8 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
 
 {% macro sidebar(internal_threads, external_threads, favorites, thread_route, view, open_thread_id=none, list_url=none) %}
 <div class="mp-sidebar">
+  {% include "_filter_rail.html" %}
+  <div class="mp-sidebar-main">
   <div class="mp-sidebar-head">
     <h1>Messages {% if g.unread_count %}<span class="badge badge-brand">{{ g.unread_count }}</span>{% endif %}</h1>
     <a class="btn btn-primary btn-sm" href="{{ url_for('messages_new') }}">+ Create message</a>
@@ -190,7 +192,11 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
      the sidebar's content starts at a different height on each and
      visibly jumps when you click a conversation. #}
   <div class="mp-search"><input type="search" id="mp-search" placeholder="Search people, vendors, keywords&hellip;" autocomplete="off" aria-label="Search messages"></div>
-  <div class="mp-archive-toggle">{% set show_category_tab = true %}{% include "_archive_toggle.html" %}</div>
+  <div class="mp-filter-now" id="mp-filter-now"{% if view != 'archived' %} hidden{% endif %}>
+    <span>Showing: <strong>{{ 'Archived' if view == 'archived' }}</strong></span>
+    <a href="{{ list_url or request.path }}" data-filter="">Show all</a>
+  </div>
+  {% if view == 'archived' %}<p class="hint mp-archived-hint">Kept for 30 days, then gone for good. Open one to restore it.</p>{% endif %}
   <div class="mp-scroll" data-view="{{ view }}" data-list-url="{{ list_url or request.path }}">
     <p class="mp-empty" id="mp-no-match" hidden>Nothing matches.</p>
     <button type="button" class="mp-section-head" data-section="favorites" aria-expanded="true"><span class="mp-chevron">&#9662;</span><span>&#11088; Favorites</span><span class="mp-section-unread" hidden></span></button>
@@ -201,6 +207,7 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
 
     <button type="button" class="mp-section-head" data-section="external" aria-expanded="true"><span class="mp-chevron">&#9662;</span><span>&#127760; External</span><span class="mp-section-unread" hidden></span></button>
     {% for t in external_threads %}{{ row(t, thread_route, open_thread_id, list_url) }}{% else %}<p class="mp-empty">Nothing here yet.</p>{% endfor %}
+  </div>
   </div>
 </div>
 {{ menu_and_dialogs() }}
