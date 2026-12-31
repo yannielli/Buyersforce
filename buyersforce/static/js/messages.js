@@ -1,5 +1,9 @@
-// Messages page: right-click menu, dialogs, search box and category filter.
+// Messages page: right-click menu, dialogs, search box, filters, and switching
+// conversations without reloading the page.
 (() => {
+  // Everything here is wired to what's on screen, so it runs again after each
+  // switch; `signal` drops the previous round's page-wide listeners.
+  const setup = (signal) => {
   // Open every conversation at its newest message. Pictures load late and
   // make the list taller, so go back to the bottom when they do.
   const list = document.querySelector('.msg-list[data-order="oldest-first"]');
@@ -7,7 +11,7 @@
     const toBottom = () => { list.scrollTop = list.scrollHeight; };
     toBottom();
     list.querySelectorAll("img").forEach((img) => img.addEventListener("load", toBottom));
-    window.addEventListener("load", toBottom);
+    window.addEventListener("load", toBottom, { signal });
   }
 
   const menu = document.getElementById("mp-menu");
@@ -139,8 +143,8 @@
       openDialog(opener.dataset.openDialog);
     }
     if (!menu.contains(e.target)) menu.hidden = true;
-  });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") menu.hidden = true; });
+  }, { signal });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") menu.hidden = true; }, { signal });
 
   menu.addEventListener("click", (e) => {
     const action = e.target.closest("[data-action]")?.dataset.action;
@@ -254,8 +258,8 @@
     catButton.setAttribute("aria-expanded", String(!catList.hidden));
   });
   const closeCategories = () => { catList.hidden = true; catButton.setAttribute("aria-expanded", "false"); };
-  document.addEventListener("click", (e) => { if (!catList.contains(e.target)) closeCategories(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCategories(); });
+  document.addEventListener("click", (e) => { if (!catList.contains(e.target)) closeCategories(); }, { signal });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeCategories(); }, { signal });
   document.querySelectorAll("[data-filter]").forEach((button) => {
     button.addEventListener("click", (e) => {
       filter = button.dataset.filter;
@@ -289,7 +293,7 @@
 
   apply();
 
-  // Opening a conversation loads a new page, so put the list back where it
+  // Some actions still load a new page, so put the list back where it
   // was. An unread one drops from the top to its alphabetical spot once
   // opened; follow it there if that takes it out of view.
   scroll.scrollTop = Number(sessionStorage.getItem("mpListScroll")) || 0;
@@ -301,5 +305,70 @@
       scroll.scrollTop += row.top - box.top - (box.height - row.height) / 2;
     }
   }
-  window.addEventListener("pagehide", () => sessionStorage.setItem("mpListScroll", scroll.scrollTop));
+  window.addEventListener("pagehide", () => sessionStorage.setItem("mpListScroll", scroll.scrollTop), { signal });
+  };
+
+  let round = new AbortController();
+  setup(round.signal);
+
+  // ---- switching conversations in place ----------------------------------
+  const shell = document.querySelector(".mp-shell");
+  if (!shell || !window.fetch || !window.AbortController) return;
+  let loading = null;
+  let shownPath = window.location.pathname + window.location.search;
+
+  // Gets the other conversation's page and puts its Messages panel on screen.
+  // Anything unexpected (signed out, no access, offline) loads it normally.
+  const show = async (href, addToHistory) => {
+    if (loading) loading.abort();
+    const request = loading = new AbortController();
+    let next;
+    let page;
+    try {
+      const reply = await fetch(href, { signal: request.signal, headers: { Accept: "text/html" } });
+      if (!reply.ok || reply.redirected) throw new Error("not a conversation");
+      page = new DOMParser().parseFromString(await reply.text(), "text/html");
+      next = page.querySelector(".mp-shell");
+      if (!next) throw new Error("not a conversation");
+    } catch (e) {
+      if (e.name !== "AbortError") window.location.href = href;
+      return;
+    }
+    const oldScroll = shell.querySelector(".mp-scroll");
+    const top = oldScroll ? oldScroll.scrollTop : 0;
+    const oldSearch = document.getElementById("mp-search");
+    const query = oldSearch ? oldSearch.value : "";
+    const typing = document.activeElement === oldSearch;
+
+    round.abort();
+    round = new AbortController();
+    next.querySelectorAll("script").forEach((script) => script.remove());
+    shell.replaceChildren(...[...next.childNodes].map((node) => document.adoptNode(node)));
+    document.title = page.title;
+    if (addToHistory) window.history.pushState(null, "", href);
+    shownPath = window.location.pathname + window.location.search;
+    sessionStorage.setItem("mpListScroll", top);
+    setup(round.signal);
+    // app.js rewires the message box, new-message checks and unread badge.
+    document.dispatchEvent(new CustomEvent("bf:conversation", { detail: shell }));
+    const search = document.getElementById("mp-search");
+    if (search && query) {
+      search.value = query;
+      search.dispatchEvent(new Event("input"));
+      if (typing) search.focus();
+    }
+  };
+
+  // On the panel itself, so it runs before the page-wide "loading" overlay.
+  shell.addEventListener("click", (e) => {
+    const link = e.target.closest(".mp-row-link");
+    if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    shell.querySelectorAll(".mp-row.active").forEach((row) => row.classList.remove("active"));
+    link.closest(".mp-row").classList.add("active");
+    show(link.href, link.href !== window.location.href);
+  });
+  window.addEventListener("popstate", () => {
+    if (window.location.pathname + window.location.search !== shownPath) show(window.location.href, false);
+  });
 })();

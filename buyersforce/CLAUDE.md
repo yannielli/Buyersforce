@@ -1414,3 +1414,9 @@ Known rough edges worth remembering, not yet fixed:
   set). Meetings made from a conversation or a vendor request have no reminder
   time, so none is emailed. Supersedes the "only direct threads" rough edge above.
   Text alerts are deferred (Pre-Launch Checklist).
+- **Conversation switching (2026-12-31)**: clicking a row fetches that thread's
+  page and swaps only `.mp-shell` (`messages.js`), updating the address bar.
+  Anything wired to elements inside the shell must be set up again on the
+  `bf:conversation` event, with page-wide listeners dropped via its signal.
+  Scripts inside the shell do not run on a swap. Half-typed replies are kept
+  per thread for the browser tab.

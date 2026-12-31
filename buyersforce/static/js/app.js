@@ -781,10 +781,12 @@ document.addEventListener("DOMContentLoaded", () => {
     pollBadges();
     setInterval(pollBadges, 40000);
 
-    const openThreadList = document.querySelector(".msg-list[data-thread-id]");
-    if (openThreadList) {
-      setInterval(() => pollThread(openThreadList), 30000);
-    }
+    // Looked up each time: Messages swaps conversations without reloading.
+    setInterval(() => {
+      const openThreadList = document.querySelector(".msg-list[data-thread-id]");
+      if (openThreadList) pollThread(openThreadList);
+    }, 30000);
+    document.addEventListener("bf:conversation", pollBadges);
   }
 });
 

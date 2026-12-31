@@ -4,7 +4,14 @@
   const EMOJI = "😀 😄 😁 😂 🙂 😉 😊 😍 😎 🤔 😅 😬 😢 😮 🙄 😴 👍 👎 👏 🙌 🙏 🤝 👋 💪 ✅ ❌ ❓ ❗ ⭐ 🔥 🎉 💡 📅 ⏰ 📎 📞 📧 💰 📈 🚀".split(" ");
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
 
-  document.querySelectorAll("[data-composer]").forEach(function (box) {
+  let round = null;
+
+  // Runs at page load, and again when Messages swaps in another conversation.
+  function wire(root) {
+    if (round) round.abort();
+    round = new AbortController();
+    const signal = round.signal;
+    root.querySelectorAll("[data-composer]").forEach(function (box) {
     const area = box.querySelector("textarea");
     const hidden = box.querySelector('input[name="body_html"]');
     const file = box.querySelector(".composer-file");
@@ -31,7 +38,7 @@
       if (!sel.rangeCount || !editor.contains(sel.anchorNode)) return;
       saved = sel.getRangeAt(0).cloneRange();
       box.querySelectorAll("[data-cmd]").forEach((b) => b.setAttribute("aria-pressed", document.queryCommandState(b.dataset.cmd)));
-    });
+    }, { signal });
     function restore() {
       const sel = window.getSelection();
       // Already in the message: leave it, or a "bold off" just chosen is lost.
@@ -48,6 +55,17 @@
       if (!editor.textContent && !editor.querySelector("li")) editor.innerHTML = "";
     }
     editor.addEventListener("input", tidy);
+
+    // A half-typed reply waits for you if you look at another conversation.
+    const thread = box.closest("[data-thread-id]");
+    const draftKey = thread && `mpDraft:${thread.dataset.threadId}`;
+    if (draftKey) {
+      editor.innerHTML = sessionStorage.getItem(draftKey) || "";
+      editor.addEventListener("input", () => {
+        if (editor.innerHTML) sessionStorage.setItem(draftKey, editor.innerHTML);
+        else sessionStorage.removeItem(draftKey);
+      });
+    }
     editor.addEventListener("paste", function (e) {
       e.preventDefault();
       document.execCommand("insertText", false, e.clipboardData.getData("text/plain"));
@@ -89,7 +107,7 @@
       run("fontName", b.dataset.font);
       closeMenus();
     }));
-    document.addEventListener("click", (e) => { if (!box.querySelector(".composer-bar").contains(e.target)) closeMenus(); });
+    document.addEventListener("click", (e) => { if (!box.querySelector(".composer-bar").contains(e.target)) closeMenus(); }, { signal });
     box.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenus(); });
 
     // + attach
@@ -142,11 +160,23 @@
       });
     }
 
+    // Stop listening if this conversation leaves the screen.
+    signal.addEventListener("abort", () => { if (listener) listener.abort(); });
+
     // Send
     box.closest("form").addEventListener("submit", function () {
       if (listener) listener.abort();
       hidden.value = editor.innerHTML;
       area.value = editor.innerText;
+      if (draftKey) sessionStorage.removeItem(draftKey);
     });
-  });
+    });
+  }
+
+  wire(document);
+  document.addEventListener("bf:conversation", (e) => wire(e.detail));
+  // Signed out: drop any drafts left in this tab.
+  if (!document.body.dataset.loggedIn) {
+    Object.keys(sessionStorage).filter((k) => k.startsWith("mpDraft:")).forEach((k) => sessionStorage.removeItem(k));
+  }
 })();

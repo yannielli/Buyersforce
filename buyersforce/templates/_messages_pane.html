@@ -403,7 +403,7 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
     {% endfor %}
   </div>
 
-  <form method="post" enctype="multipart/form-data" class="mp-composer">
+  <form method="post" action="{{ request.path }}" enctype="multipart/form-data" class="mp-composer">
     {{ composer('Write a message…') }}
   </form>
 </div>
