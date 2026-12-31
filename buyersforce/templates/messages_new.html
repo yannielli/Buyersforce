@@ -26,7 +26,7 @@
         <span class="vendor-logo" style="background:var(--brand-mcm-mustard); width:34px;height:34px;font-size:13px;">@</span>
         <div>
           <strong>{{ selected.email }}</strong>
-          <div class="hint">Not a BuyersForce member yet — we'll email them your message.</div>
+          <div class="hint">{{ "Not connected with you on BuyersForce — we'll email them your message." if g.user.role == 'seller' else "Not a BuyersForce member yet — we'll email them your message." }}</div>
         </div>
       {% endif %}
       <a href="{{ url_for('messages_new') }}" class="btn btn-ghost btn-sm" style="margin-left:auto;">Change</a>
@@ -68,7 +68,7 @@
             <div class="snippet">
               {% if r.source == 'contact' %}Contact{% if r.role %} · {% endif %}{% endif %}
               {%- if r.role %}{{ r.role|capitalize }}{% endif %}{% if r.company %} · {{ r.company }}{% endif %}
-              {%- if not r.role and not r.company %}Not yet on BuyersForce{% endif %}
+              {%- if not r.role and not r.company %}{{ 'Not connected on BuyersForce' if g.user.role == 'seller' else 'Not yet on BuyersForce' }}{% endif %}
             </div>
           </div>
           <span class="btn btn-secondary btn-sm">Message</span>
@@ -87,7 +87,7 @@
         <input type="text" name="email" placeholder="name@company.com" value="{{ request.args.get('email', '') }}">
       </div>
       <button class="btn btn-secondary btn-sm" type="submit">Continue</button>
-      <p class="hint" style="margin-top:8px;">If they're not on BuyersForce yet, we'll send your message to
+      <p class="hint" style="margin-top:8px;">If they're {{ 'not connected with you' if g.user.role == 'seller' else 'not on BuyersForce yet' }}, we'll send your message to
         that email address. (Texting a phone number isn't supported yet.)</p>
     </form>
 

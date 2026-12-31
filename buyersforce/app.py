@@ -2794,6 +2794,18 @@ def _can_message(user, candidate):
     return candidate["role"] == user["role"] and candidate["company"] == user["company"]
 
 
+def held_from(sender, address):
+    """True if a seller typed the address of an account they can't message: a
+    buyer who hasn't connected or has blocked them, or a competing seller. The
+    seller must see exactly what they'd see for a stranger's address (so this
+    never reveals that an account exists), and nothing is delivered."""
+    if sender["role"] != "seller":
+        return False
+    account = dbm.query("SELECT * FROM users WHERE LOWER(email)=LOWER(?)",
+                        ((address or "").strip(),), one=True)
+    return bool(account) and account["id"] != sender["id"] and not _can_message(sender, account)
+
+
 def search_recipients(user, q):
     """Contacts (always shown) plus a directory search (only once the
     viewer has typed something) -- teammates and anyone on the other
@@ -4455,7 +4467,8 @@ def _alert_one(thread, sender, recipient, body):
             recipient["email"], sender, body if recipient["notify_message_text"] else None, thread_url)
     else:
         signup_url = url_for("signup", _external=True)
-        sent = emailer.send_message_notification(recipient["external_email"], sender, body, signup_url)
+        sent = held_from(sender, recipient["external_email"]) or emailer.send_message_notification(
+            recipient["external_email"], sender, body, signup_url)
 
     if not sent:
         return
@@ -4496,7 +4509,7 @@ def messages_new():
             )
         else:
             existing = dbm.query("SELECT * FROM users WHERE email=?", (to_email,), one=True)
-            if existing:
+            if existing and not held_from(g.user, to_email):
                 if _can_message(g.user, existing):
                     selected = {"kind": "user", "user": existing}
                 else:
@@ -4531,7 +4544,8 @@ def messages_start():
     if to_id:
         candidate = dbm.query("SELECT * FROM users WHERE id=?", (to_id,), one=True)
     elif to_email:
-        candidate = dbm.query("SELECT * FROM users WHERE email=?", (to_email,), one=True)
+        if not held_from(g.user, to_email):
+            candidate = dbm.query("SELECT * FROM users WHERE email=?", (to_email,), one=True)
 
     if candidate:
         if not _can_message(g.user, candidate):
@@ -4572,7 +4586,7 @@ def messages_start():
              attachment_data_url, attachment_size_bytes, body_html),
         )
         signup_url = url_for("signup", _external=True)
-        sent = emailer.send_message_notification(
+        sent = held_from(g.user, to_email) or emailer.send_message_notification(
             to_email, g.user, body or "(sent an attachment, no additional message)", signup_url
         )
         if sent:
@@ -4580,14 +4594,16 @@ def messages_start():
             dbm.execute(
                 "UPDATE threads SET pending_email_sent_at=? WHERE id=?", (now_str, thread["id"])
             )
-            flash(f"Message sent — we emailed {to_email} since they're not on BuyersForce yet.", "success")
+            flash(f"Message sent to {to_email} by email. If they've chosen not to hear from your "
+                  "company, it won't reach them." if g.user["role"] == "seller" else
+                  f"Message sent — we emailed {to_email} since they're not on BuyersForce yet.", "success")
         else:
             flash(
                 f"Message saved, but we couldn't email {to_email} — BuyersForce's email "
                 f"sending isn't set up yet. Ask Claude to help you finish connecting it.",
                 "error",
             )
-        log_activity(g.user["id"], f"messaged {to_email} (not yet a member)")
+        log_activity(g.user["id"], f"messaged {to_email} by email")
         return redirect(url_for(thread_endpoint, thread_id=thread["id"]))
 
     abort(400)

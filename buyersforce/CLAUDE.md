@@ -1388,6 +1388,16 @@ Known rough edges worth remembering, not yet fixed:
   customer to My Network) or "Closed Lost" (archives the deal); plain
   "Closed" is only for deals closed before that split. My Company has sub-tabs (Profile, Products, News & Awards, Team).
   Manage, Deals and Customers rows all have Edit and Archive.
+- **Sample data for Kj's CyberStar test seller** (2026-12-31):
+  `sample_network.py`, loaded once by migrate.py. There is no delete-account
+  button (only Revoke), so clearing it before go-live needs a cleanup step:
+  the seller's `deals` and `seller_accounts`, plus the CyberStar listing's
+  products, announcements and awards. Addresses ending `.example` are never
+  emailed.
+- **A typed email must never reveal an account** (2026-12-31): when a seller
+  types the address of someone they can't message, New message and calendar
+  guests treat it as an outside address and deliver nothing (`held_from()`).
+  Use it for any new place where a seller can email a typed address.
 - **Privacy rule (Kj, 2026-12-29): a seller may only see or pick a buyer who
   has connected** -- "Invite to connect" on the vendor profile
   (`vendor_connections`), or the buyer messaged or requested a meeting.

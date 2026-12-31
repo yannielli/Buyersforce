@@ -66,7 +66,8 @@ def send_email(to_email, subject, text, reply_to=None, html=None, attachments=No
     strings, no content_type field at all -- Resend infers it from the
     filename extension).
     """
-    if (to_email or "").strip().lower() in SAMPLE_ADDRESSES:
+    address = (to_email or "").strip().lower()
+    if address in SAMPLE_ADDRESSES or address.endswith(".example"):
         print(f"[emailer] sample account -- not emailing {to_email}: {subject!r}")
         return False
     api_key = os.environ.get("RESEND_API_KEY")

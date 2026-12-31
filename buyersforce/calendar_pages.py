@@ -426,7 +426,7 @@ def register(app, core):
                 if address == g.user["email"].lower():
                     continue
                 person = dbm.query("SELECT * FROM users WHERE LOWER(email)=?", (address,), one=True)
-                if person:
+                if person and not core.held_from(g.user, address):
                     if person["id"] not in had and not core._can_message(g.user, person):
                         return None, f"{address} belongs to a BuyersForce account you can't invite."
                     guest = (person["id"], None)
@@ -1032,7 +1032,8 @@ def register(app, core):
                     links.update(web_calendar_links(ev))
                 else:  # Outlook's web link can't carry a repeat
                     links["google"] = web_calendar_links(ev)["google"]
-            sent += 1 if emailer.send_calendar_invite(
+            # held addresses count as sent, so the organizer can't tell
+            sent += 1 if (not user_id and core.held_from(g.user, address)) or emailer.send_calendar_invite(
                 address, g.user, ev["title"], when, note,
                 where=ev["join_url"] or ev["location"] or PROVIDERS.get(ev["location_type"], ""),
                 details="\n\n".join(x for x in (ev["description"], ev["invite_text"]) if x),

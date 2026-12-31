@@ -124,6 +124,7 @@ def run_migrations():
             _add_messages_thread_index_2026_12_31(cur)
             _load_sample_long_messages_2026_12_31(cur)
             _add_customers_and_partners_2026_12_31(cur)
+            _load_sample_network_2026_12_31(cur)
             cur.execute("ALTER TABLE calendar_attendees ADD COLUMN IF NOT EXISTS token TEXT")
             cur.execute(
                 """CREATE TABLE IF NOT EXISTS calendar_feeds (
@@ -2786,6 +2787,12 @@ def _add_customers_and_partners_2026_12_31(cur):
     cur.execute(
         "INSERT INTO _data_patches (name, applied_at) VALUES (%s, to_char(now(), 'YYYY-MM-DD HH24:MI:SS'))",
         (patch_name,))
+
+
+def _load_sample_network_2026_12_31(cur):
+    import sample_network
+
+    sample_network.load(cur)
 
 
 if __name__ == "__main__":
