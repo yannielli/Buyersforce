@@ -294,7 +294,7 @@
         <div style="display:flex; flex-direction:column; align-items:stretch;">
           <button class="btn btn-ghost btn-sm" type="button" data-edit-contact="edit-listing-{{ l.id }}">Edit</button>
           <form method="post" action="{{ url_for('seller_listing_delete', listing_id=l.id) }}">
-            <button class="btn btn-ghost btn-sm" type="submit">Remove</button>
+            <button data-confirm="Remove {{ l.name }}? This cannot be undone." class="btn btn-ghost btn-sm" type="submit">Remove</button>
           </form>
         </div>
       </div>

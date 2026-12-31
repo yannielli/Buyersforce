@@ -124,7 +124,7 @@
           <div class="hint">Blocked {{ b.created_at|fmt_time }}</div>
         </span>
         <form method="post" action="{{ url_for('unblock_vendor', block_id=b.id) }}">
-          <button class="btn btn-ghost btn-sm" type="submit">Unblock</button>
+          <button data-confirm="Unblock this vendor? They will be able to contact you again." class="btn btn-ghost btn-sm" type="submit">Unblock</button>
         </form>
       </div>
       {% endfor %}

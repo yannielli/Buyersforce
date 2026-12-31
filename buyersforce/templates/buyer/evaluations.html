@@ -75,7 +75,7 @@
           </span>
           <strong>{{ r.company_name }}</strong>
         </label>
-        <button type="submit" name="status" value="passed" formaction="{{ url_for('buyer_shortlist_toggle', vendor_id=r.vendor_id) }}" formnovalidate class="ready-vendor-remove" title="Remove {{ r.company_name }} from this list">&times;</button>
+        <button data-confirm="Remove {{ r.company_name }} from this list?" type="submit" name="status" value="passed" formaction="{{ url_for('buyer_shortlist_toggle', vendor_id=r.vendor_id) }}" formnovalidate class="ready-vendor-remove" title="Remove {{ r.company_name }} from this list">&times;</button>
       </div>
       {% endfor %}
     </div>

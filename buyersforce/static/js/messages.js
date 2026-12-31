@@ -166,7 +166,7 @@
     }
     if (action === "unread") send("toggle-unread", isOpen(target) ? listUrl : null);
     if (action === "save") send("toggle-save");
-    if (action === "archive") send(archivedView ? "restore" : "delete", isOpen(target) ? listUrl : null);
+    if (action === "archive" && (archivedView || window.confirm("Archive this conversation? You can restore it later from Archived."))) send(archivedView ? "restore" : "delete", isOpen(target) ? listUrl : null);
     if (action === "rename") {
       const name = window.prompt("Name for this conversation (leave blank to clear):", target.dataset.rename);
       if (name !== null) send("rename", null, name);

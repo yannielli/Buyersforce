@@ -80,7 +80,7 @@ Please review and build this, then mark it build_ready on the Engineering Queue 
     <button type="button" class="btn btn-primary btn-sm" onclick="copyEngBrief(this)" data-brief="{{ brief|trim }}">📋 Copy brief for Claude</button>
     <form method="post" action="{{ url_for('admin_support_engineering_cancel', request_id=r.id) }}">
       <input type="hidden" name="next" value="{{ url_for('admin_support_engineering_queue') }}">
-      <button class="btn btn-ghost btn-sm" type="submit">Cancel request</button>
+      <button data-confirm="Cancel this request to Claude?" class="btn btn-ghost btn-sm" type="submit">Cancel request</button>
     </form>
     {% elif r.engineering_status == 'build_ready' %}
     <form method="post" action="{{ url_for('admin_support_engineering_push', request_id=r.id) }}">
@@ -114,7 +114,7 @@ Please review and build this, then mark it build_ready on the Engineering Queue 
     </form>
     <form method="post" action="{{ url_for('admin_support_engineering_decide', request_id=r.id) }}">
       <input type="hidden" name="next" value="{{ url_for('admin_support_engineering_queue') }}">
-      <button class="btn btn-ghost btn-sm" type="submit" name="action" value="reject">Reject instead</button>
+      <button data-confirm="Reject this ticket? It moves to Rejected (archive)." class="btn btn-ghost btn-sm" type="submit" name="action" value="reject">Reject instead</button>
     </form>
     {% elif r.engineering_status in ('rejected', 'admin_completed') %}
     <form method="post" action="{{ url_for('admin_support_engineering_cancel', request_id=r.id) }}">

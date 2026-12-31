@@ -51,7 +51,7 @@
     <span style="display:flex; gap:6px;">
       <button class="btn btn-primary btn-sm" type="submit" form="approve-signup-{{ u.id }}">Approve</button>
       <form method="post" action="{{ url_for('admin_deny_signup', user_id=u.id) }}">
-        <button class="btn btn-ghost btn-sm" type="submit">Deny</button>
+        <button data-confirm="Deny the access request from {{ u.name }}?" class="btn btn-ghost btn-sm" type="submit">Deny</button>
       </form>
     </span>
   </div>
@@ -82,7 +82,7 @@
         <button class="btn btn-primary btn-sm" type="submit">Approve</button>
       </form>
       <form method="post" action="{{ url_for('admin_deny_role_change', request_id=r.id) }}">
-        <button class="btn btn-ghost btn-sm" type="submit">Deny</button>
+        <button data-confirm="Deny this role change?" class="btn btn-ghost btn-sm" type="submit">Deny</button>
       </form>
     </span>
   </div>
@@ -109,7 +109,7 @@
         <button class="btn btn-primary btn-sm" type="submit">Approve</button>
       </form>
       <form method="post" action="{{ url_for('admin_deny_vendor_claim', claim_id=c.id) }}">
-        <button class="btn btn-ghost btn-sm" type="submit">Deny</button>
+        <button data-confirm="Deny this claim?" class="btn btn-ghost btn-sm" type="submit">Deny</button>
       </form>
     </span>
   </div>
@@ -210,7 +210,7 @@
       <div class="field"><label>Attach a file <span class="hint">(optional, up to 10MB -- included with the message they get, either outcome)</span></label><input type="file" name="attachment"></div>
       <div style="display:flex; gap:8px; margin-top:6px;">
         <button class="btn btn-primary btn-sm" type="submit" name="action" value="approve">Approve &amp; post live</button>
-        <button class="btn btn-ghost btn-sm" type="submit" name="action" value="deny">Deny</button>
+        <button data-confirm="Deny this listing request?" class="btn btn-ghost btn-sm" type="submit" name="action" value="deny">Deny</button>
       </div>
     </form>
   </details>
@@ -282,7 +282,7 @@
             <button class="btn btn-secondary btn-sm" type="submit">Resend</button>
           </form>
           <form method="post" action="{{ url_for('admin_revoke_invite', invite_id=inv.id) }}">
-            <button class="btn btn-ghost btn-sm" type="submit">Revoke</button>
+            <button data-confirm="Revoke this invitation? The link will stop working." class="btn btn-ghost btn-sm" type="submit">Revoke</button>
           </form>
         </span>
       </div>

@@ -21,7 +21,7 @@
     {% else %}
     <form method="post" action="{{ url_for('delete_thread', thread_id=thread.id) }}">
       <input type="hidden" name="next" value="{{ url_for('admin_messages') }}">
-      <button class="btn btn-ghost btn-sm" type="submit">🗑 Archive conversation</button>
+      <button data-confirm="Archive this conversation? You can restore it later from Archived." class="btn btn-ghost btn-sm" type="submit">🗑 Archive conversation</button>
     </form>
     {% endif %}
   </div>

@@ -947,3 +947,15 @@ document.querySelectorAll("[data-edit-contact]").forEach(function (button) {
     row.hidden = !row.hidden;
   });
 });
+
+// Anything that deletes, removes or archives asks first: put data-confirm="..."
+// on the button or its form. Runs before every other submit handler, so
+// saying Cancel stops all of them.
+window.addEventListener("submit", function (e) {
+  var asker = e.submitter && e.submitter.dataset.confirm ? e.submitter : e.target;
+  var question = asker.dataset.confirm;
+  if (question && !window.confirm(question)) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }
+}, true);

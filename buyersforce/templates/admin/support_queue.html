@@ -62,7 +62,7 @@
         <button class="btn btn-sm" type="submit" name="action" value="action_admin" style="width:100%; white-space:normal; line-height:1.2; background:var(--good); border-color:var(--good); color:#fff;">Action: Admin</button>
         <button class="btn btn-sm" type="submit" name="action" value="action_coding" style="width:100%; white-space:normal; line-height:1.2; background:var(--critical); border-color:var(--critical); color:#fff;">Action: Coding</button>
         <button class="btn btn-sm" type="submit" name="action" value="defer" style="width:100%; white-space:normal; line-height:1.2; background:var(--brand); border-color:var(--brand); color:#fff;">Defer</button>
-        <button class="btn btn-sm" type="submit" name="action" value="reject" style="width:100%; white-space:normal; line-height:1.2; background:var(--ink-muted); border-color:var(--ink-muted); color:#fff;">Reject</button>
+        <button data-confirm="Reject this ticket? It moves to Rejected (archive)." class="btn btn-sm" type="submit" name="action" value="reject" style="width:100%; white-space:normal; line-height:1.2; background:var(--ink-muted); border-color:var(--ink-muted); color:#fff;">Reject</button>
       </div>
     </form>
     {% else %}
@@ -129,7 +129,7 @@
         <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
           <button class="btn btn-primary btn-sm" type="submit" name="action" value="approve">Approve as drafted</button>
           <button class="btn btn-secondary btn-sm" type="submit" name="action" value="modify">Save edits &amp; approve</button>
-          <button class="btn btn-ghost btn-sm" type="submit" name="action" value="reject">Reject</button>
+          <button data-confirm="Reject the suggested reply?" class="btn btn-ghost btn-sm" type="submit" name="action" value="reject">Reject</button>
           <button class="btn btn-ghost btn-sm" type="submit" name="action" value="defer">Defer</button>
         </div>
       </form>
@@ -179,7 +179,7 @@
 </form>
 <form method="post" action="{{ url_for('restore_thread' if t.is_archived else 'delete_thread', thread_id=t.id) }}">
   <input type="hidden" name="next" value="{{ next_url }}">
-  <button type="submit" class="icon-btn" title="{{ 'Restore from Archive' if t.is_archived else 'Archive conversation' }}">{{ '↩️' if t.is_archived else '🗄️' }}</button>
+  <button type="submit" class="icon-btn"{% if not t.is_archived %} data-confirm="Archive this conversation? You can restore it later from Archived."{% endif %} title="{{ 'Restore from Archive' if t.is_archived else 'Archive conversation' }}">{{ '↩️' if t.is_archived else '🗄️' }}</button>
 </form>
 {% endmacro %}
 

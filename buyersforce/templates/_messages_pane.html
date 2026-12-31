@@ -351,7 +351,7 @@ data-thread-id="{{ id }}" data-title="{{ title }}" data-categories='{{ d.categor
       {% else %}
       <form method="post" action="{{ url_for('delete_thread', thread_id=thread.id) }}">
         <input type="hidden" name="next" value="{{ url_for(messages_route) }}">
-        <button class="icon-btn" type="submit" title="Archive conversation">&#128450;&#65039;</button>
+        <button data-confirm="Archive this conversation? You can restore it later from Archived." class="icon-btn" type="submit" title="Archive conversation">&#128450;&#65039;</button>
       </form>
       {% endif %}
       {% if header.block_user_id %}

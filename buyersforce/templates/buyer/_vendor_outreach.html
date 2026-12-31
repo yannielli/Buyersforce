@@ -5,7 +5,7 @@
   <span>✅ <strong>You've invited {{ vendor.company_name }} to an evaluation.</strong> Their team can see your name, company, title, email and phone.{% if link.note %}<br><span class="hint">Your message: {{ link.note }}</span>{% endif %}</span>
   <form method="post" action="{{ url_for('buyer_vendor_connect', vendor_id=vendor.id) }}">
     <input type="hidden" name="withdraw" value="1"><input type="hidden" name="next" value="{{ next_url|default('') }}">
-    <button class="btn btn-ghost btn-sm" type="submit">Withdraw invitation</button>
+    <button data-confirm="Withdraw your evaluation invitation to {{ vendor.company_name }}?" class="btn btn-ghost btn-sm" type="submit">Withdraw invitation</button>
   </form>
 </div>
 {% endif %}

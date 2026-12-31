@@ -99,7 +99,7 @@
     {% if is_owner %}
     <form method="post" action="{{ url_for('tracked_action', kind=kind, item_id=item.id, action='unshare') }}">
       <input type="hidden" name="user_id" value="{{ s.id }}">
-      <button class="btn btn-ghost btn-sm" type="submit">Remove</button>
+      <button data-confirm="Stop sharing this with {{ s.name }}?" class="btn btn-ghost btn-sm" type="submit">Remove</button>
     </form>
     {% endif %}
   </div>
@@ -123,7 +123,7 @@
 {% if is_owner %}{% include "_invite_coworker.html" %}{% endif %}
 
 <div class="row-actions" style="margin-top:20px;">
-  <form method="post" action="{{ url_for('tracked_action', kind=kind, item_id=item.id, action='restore' if item.archived else 'archive') }}">
+  <form method="post" action="{{ url_for('tracked_action', kind=kind, item_id=item.id, action='restore' if item.archived else 'archive') }}"{% if not item.archived %} data-confirm="Archive this? You can restore it later from Archived."{% endif %}>
     <button class="btn btn-secondary btn-sm" type="submit">{{ 'Restore' if item.archived else 'Archive' }}</button>
   </form>
   {% if is_owner %}

@@ -1,6 +1,6 @@
 {# Edit and Archive/Restore on a list row. Vars: row_kind, row_id, row_url, row_archived. #}
 <a class="btn btn-ghost btn-sm" href="{{ row_url }}">Edit</a>
-<form method="post" action="{{ url_for('tracked_action', kind=row_kind, item_id=row_id, action='restore' if row_archived else 'archive') }}" style="display:inline;">
+<form method="post" action="{{ url_for('tracked_action', kind=row_kind, item_id=row_id, action='restore' if row_archived else 'archive') }}" style="display:inline;"{% if not row_archived %} data-confirm="Archive this? You can restore it later from Archived."{% endif %}>
   <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
   <button class="btn btn-ghost btn-sm" type="submit">{{ 'Restore' if row_archived else 'Archive' }}</button>
 </form>

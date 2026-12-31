@@ -49,7 +49,7 @@
     </form>
     <form method="post" action="{{ url_for('restore_thread' if t.is_archived else 'delete_thread', thread_id=t.id) }}">
       <input type="hidden" name="next" value="{{ next_url }}">
-      <button type="submit" class="icon-btn" title="{{ 'Restore from Archive' if t.is_archived else 'Archive conversation' }}">{{ '↩️' if t.is_archived else '🗄️' }}</button>
+      <button type="submit" class="icon-btn"{% if not t.is_archived %} data-confirm="Archive this conversation? You can restore it later from Archived."{% endif %} title="{{ 'Restore from Archive' if t.is_archived else 'Archive conversation' }}">{{ '↩️' if t.is_archived else '🗄️' }}</button>
     </form>
     {% if extra_action_html %}{{ extra_action_html }}{% endif %}
   </div>
@@ -93,7 +93,7 @@
 {% macro delete_button(t, next_url) %}
 <form method="post" action="{{ url_for('delete_thread', thread_id=t.id) }}">
   <input type="hidden" name="next" value="{{ next_url }}">
-  <button class="btn btn-danger btn-sm" type="submit">🗑 Delete</button>
+  <button data-confirm="Archive this conversation? You can restore it later from Archived." class="btn btn-danger btn-sm" type="submit">🗑 Delete</button>
 </form>
 {% endmacro %}
 

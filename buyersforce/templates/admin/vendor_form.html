@@ -190,7 +190,7 @@
       <p class="hint" style="margin-bottom:8px;">{{ site_admin.name }}{% if site_admin.title %} · {{ site_admin.title }}{% endif %}
         <br><span style="color:var(--ink-muted);">{{ site_admin.email }}</span></p>
       <form method="post" action="{{ url_for('admin_assign_vendor_admin', vendor_id=vendor.id) }}">
-        <button class="btn btn-ghost btn-sm" type="submit">Remove site admin</button>
+        <button data-confirm="Remove {{ site_admin.name }} as site admin?" class="btn btn-ghost btn-sm" type="submit">Remove site admin</button>
       </form>
       {% else %}
       <p class="hint" style="margin-bottom:8px;">No verified site admin yet -- signing up as a seller doesn't grant

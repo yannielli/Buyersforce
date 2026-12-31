@@ -1453,3 +1453,7 @@ Known rough edges worth remembering, not yet fixed:
 - **Calendar history (2026-12-31)**: nothing on the calendar is ever purged;
   past items are dimmed (`item["past"]`). Kj wants at least 3 months of past
   history for every account, so the subscribe feed starts 3 months back.
+- **Warn before removing** (Kj, 2026-12-31): every button that deletes,
+  removes, archives, revokes or rejects something saved asks first. Put
+  `data-confirm="..."` on the button or form (handled in `app.js`); Restore
+  doesn't ask.
