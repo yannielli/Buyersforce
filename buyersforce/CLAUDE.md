@@ -1481,3 +1481,6 @@ Known rough edges worth remembering, not yet fixed:
 - **Reseller listings (2027-01-01)**: `reseller_listings.py`, Kj's 18, loaded
   once by migrate.py as Channel Partner / Reseller only, from public web
   sources. Edits after that happen on the admin Vendors page, not in the file.
+- **Consultant listings (2027-01-01)**: `alliance_listings.py`, loaded once;
+  also adds the Alliance tag to Optiv, GuidePoint, CrowdStrike, Mandiant and
+  Coalfire (Coalfire is consultant only).
