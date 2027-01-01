@@ -1457,3 +1457,12 @@ Known rough edges worth remembering, not yet fixed:
   removes, archives, revokes or rejects something saved asks first. Put
   `data-confirm="..."` on the button or form (handled in `app.js`); Restore
   doesn't ask.
+- **Buyer Manage tabs (2027-01-01)**: My Vendors, Channel Partners, Alliance
+  Partners. Partners are `vendor_records` rows with `kind` channel/alliance
+  (no terms); anything counting "current vendors" or renewals must keep
+  `kind='vendor'`. A vendor can name the partner it's bought through
+  (`partner_id`). Private like vendors; sellers never see it.
+- **Sample data for Kj's test buyer (Kevin Jacovino)**: `sample_buyer.py`,
+  loaded once by migrate.py. Conversations, meetings, shortlist, evaluations
+  and ratings use only the four made-up sample vendors, so nothing lands on a
+  real vendor. Clear it before go-live along with the CyberStar sample data.

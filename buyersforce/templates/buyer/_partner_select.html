@@ -1,0 +1,9 @@
+{% if partners or hidden_partner %}
+<div class="field"><label>Bought through a partner (optional)</label>
+  <select name="partner_id">
+    <option value="">No, direct</option>
+    {% if hidden_partner %}<option value="keep" selected>A partner not shared with you</option>{% endif %}
+    {% for p in partners %}<option value="{{ p.id }}" {{ 'selected' if record and record.partner_id == p.id }}>{{ p.vendor_name }} ({{ p.kind }})</option>{% endfor %}
+  </select>
+</div>
+{% endif %}

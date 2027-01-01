@@ -3,15 +3,19 @@
 {% block content %}
 <div class="page-header">
   <div>
-    <span class="eyebrow">Vendors under contract</span>
+    <span class="eyebrow">Who you do business with</span>
     <h1>Manage</h1>
-    <p class="lede">Renewal dates, pricing history and sales contacts. Private to you unless you share a vendor.</p>
+    <p class="lede">🔒 Your vendors and partners. Private to you unless you share an entry.</p>
   </div>
 </div>
 
+{% set singular = tabs[tab][2] %}
+{% include "buyer/_manage_tabs.html" %}
+
 <details class="card" style="margin-bottom:18px;" {{ 'open' if show_add }}>
-  <summary class="btn btn-primary btn-sm">+ Add vendor</summary>
-  <form method="post" action="{{ url_for('buyer_manage') }}" style="margin-top:14px;">
+  <summary class="btn btn-primary btn-sm">+ Add {{ singular }}</summary>
+  <form method="post" action="{{ url_for('buyer_manage', tab=tab) }}" style="margin-top:14px;">
+  {% if kind == 'vendor' %}
     <div class="form-row">
       <div class="field"><label>Vendor</label>
         <input type="text" name="vendor_name" list="vendorNames" required data-company-source value="{{ prefill }}" placeholder="Start typing, or enter any name" autocomplete="off">
@@ -33,11 +37,19 @@
       <div class="field"><label>Price for this term ($)</label><input type="text" name="price" inputmode="decimal"></div>
     </div>
     {% set record = none %}
+    {% include "buyer/_partner_select.html" %}
     {% include "buyer/_manage_fields.html" %}
     <div class="field" data-company-group hidden><label>Vendor people on BuyersForce</label>
       <div class="check-list">{% for u in sellers %}<label data-company="{{ u.vendor_name|trim|lower }}" hidden><input type="checkbox" name="contact_user_id" value="{{ u.id }}" disabled> {{ u.name }}</label>{% endfor %}</div>
     </div>
-    <div class="field"><label>Sales rep and other vendor contacts</label>
+  {% else %}
+    {% set record = none %}
+    {% include "buyer/_partner_fields.html" %}
+    <div class="field" data-company-group hidden><label>Partner people on BuyersForce</label>
+      <div class="check-list">{% for u in sellers %}<label data-company="{{ u.vendor_name|trim|lower }}" hidden><input type="checkbox" name="contact_user_id" value="{{ u.id }}" disabled> {{ u.name }}</label>{% endfor %}</div>
+    </div>
+  {% endif %}
+    <div class="field"><label>{{ 'Sales rep and other vendor contacts' if kind == 'vendor' else 'Contacts' }}</label>
       <div class="contact-rows">
         <div class="form-row">
           <div class="field"><input type="text" name="contact_name" placeholder="Name"></div>
@@ -49,29 +61,36 @@
       <button type="button" class="btn btn-ghost btn-sm" data-add-row>+ Add another person</button>
     </div>
     {% include "_share_picker.html" %}
-    <button class="btn btn-primary" type="submit">Save vendor</button>
+    <button class="btn btn-primary" type="submit">Save {{ singular }}</button>
   </form>
 </details>
 
 {% include "_invite_coworker.html" %}
 
 <div class="row-actions" style="margin:14px 0 12px;">
-  <a class="btn btn-sm {{ 'btn-ghost' if archived else 'btn-secondary' }}" href="{{ url_for('buyer_manage') }}">Current</a>
-  <a class="btn btn-sm {{ 'btn-secondary' if archived else 'btn-ghost' }}" href="{{ url_for('buyer_manage', view='archived') }}">Archived</a>
+  <a class="btn btn-sm {{ 'btn-ghost' if archived else 'btn-secondary' }}" href="{{ url_for('buyer_manage', tab=tab) }}">Current</a>
+  <a class="btn btn-sm {{ 'btn-secondary' if archived else 'btn-ghost' }}" href="{{ url_for('buyer_manage', tab=tab, view='archived') }}">Archived</a>
 </div>
 
 {% if records %}
 <div class="card table-scroll">
 <table class="table">
-  <tr><th>Vendor</th><th>Current price</th><th>Term start</th><th>Expires</th><th>Renewal</th><th>Sales rep</th><th></th></tr>
+  <tr>{% if kind == 'vendor' %}<th>Vendor</th><th>Current price</th><th>Term start</th><th>Expires</th><th>Renewal</th><th>Sales rep</th><th>Partner</th>{% else %}<th>Company</th><th>Main contact</th><th>Website</th><th>Your vendors</th>{% endif %}<th></th></tr>
   {% for r in records %}
   <tr>
-    <td><a href="{{ url_for('buyer_manage_record', item_id=r.id) }}"><strong>{{ r.vendor_name }}</strong></a>{% if r.product %}<br><span class="hint">{{ r.product }}</span>{% endif %}</td>
+    <td><a href="{{ url_for('buyer_manage_record', item_id=r.id) }}"><strong>{{ r.vendor_name }}</strong></a>{% if r.product %}<br><span class="hint">{{ r.product }}</span>{% elif r.city or r.state %}<br><span class="hint">{{ [r.city, r.state]|select|join(', ') }}</span>{% endif %}</td>
+    {% if kind == 'vendor' %}
     <td>{{ r.current.price|money if r.current else '—' }}</td>
     <td>{{ r.current.start_date|day if r.current else '—' }}</td>
     <td>{{ r.expires|day }}</td>
     <td>{% include "buyer/_renewal_badge.html" %}</td>
     <td>{{ r.rep.name if r.rep else '—' }}</td>
+    <td>{{ r.partner_name or '—' }}</td>
+    {% else %}
+    <td>{{ r.rep.name if r.rep else '—' }}</td>
+    <td>{{ r.website or '—' }}</td>
+    <td>{{ r.vendor_count }}</td>
+    {% endif %}
     <td class="row-actions">
       {% if r.rep and r.rep.thread_url %}<a class="btn btn-secondary btn-sm" href="{{ r.rep.thread_url }}">Open conversation</a>
       {% elif r.rep and r.rep.message_url %}<a class="btn btn-secondary btn-sm" href="{{ r.rep.message_url }}">Message</a>{% endif %}
@@ -83,8 +102,9 @@
 </table>
 </div>
 {% else %}
-<div class="card empty-state"><div class="icon">📄</div>{{ 'Nothing archived.' if archived else 'No vendors yet. Add the ones you have under contract.' }}</div>
+<div class="card empty-state"><div class="icon">{{ '📄' if kind == 'vendor' else '🤝' }}</div>{{ 'Nothing archived.' if archived else ('No vendors yet. Add the ones you have under contract.' if kind == 'vendor' else 'No ' ~ tabs[tab][1]|lower ~ ' yet.') }}</div>
 {% endif %}
+{% if kind == 'vendor' %}
 <script>
 (function () {
   var box = document.getElementById('vendorRequest');
@@ -140,4 +160,5 @@
   check();
 })();
 </script>
+{% endif %}
 {% endblock %}

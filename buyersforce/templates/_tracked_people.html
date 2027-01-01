@@ -1,6 +1,6 @@
 {# Contacts, sharing and archive controls for one vendor record, deal, customer or partner. #}
-{% set their_side = 'Vendor' if kind == 'record' else ('Partner' if kind == 'account' and item.kind != 'customer' else 'Customer') %}
-<div class="section-title" style="margin-top:26px;"><h2>{{ 'Sales rep and contacts' if kind == 'record' else ('Key contacts' if kind == 'deal' else 'Contacts') }}</h2></div>
+{% set their_side = ('Vendor' if item.kind == 'vendor' else 'Partner') if kind == 'record' else ('Partner' if kind == 'account' and item.kind != 'customer' else 'Customer') %}
+<div class="section-title" style="margin-top:26px;"><h2>{{ ('Sales rep and contacts' if item.kind == 'vendor' else 'Contacts') if kind == 'record' else ('Key contacts' if kind == 'deal' else 'Contacts') }}</h2></div>
 <div class="card">
   {% if contacts %}
   <div class="table-scroll">

@@ -31,6 +31,14 @@ ACCOUNT_TABS = {
     "channel": ("channel", "Channel Partners", "channel partner"),
     "alliance": ("alliance", "Alliance Partners", "alliance partner"),
 }
+# buyer Manage tab -> (vendor_records.kind, heading, singular)
+RECORD_TABS = {
+    "vendors": ("vendor", "My Vendors", "vendor"),
+    "channel": ("channel", "Channel Partners", "channel partner"),
+    "alliance": ("alliance", "Alliance Partners", "alliance partner"),
+}
+PARTNER_FIELDS = (("website", 300), ("phone", 40), ("address", 200), ("city", 100),
+                  ("state", 100), ("postal_code", 20), ("country", 100))
 INVITE_AGAIN_DAYS = 7
 INVITES_PER_DAY = 25
 
@@ -510,7 +518,9 @@ def register(app, core):
             flash("Deleted.", "success")
             if kind == "account":
                 return redirect(url_for("seller_customers", tab=tab_for(item["kind"])))
-            return redirect(url_for("buyer_manage" if kind == "record" else "seller_deals"))
+            if kind == "record":
+                return redirect(url_for("buyer_manage", tab=record_tab(item["kind"])))
+            return redirect(url_for("seller_deals"))
         else:
             abort(403)
         return redirect(core._safe_redirect_target(request.form.get("next"), detail_url(kind, item_id)))
@@ -543,6 +553,8 @@ def register(app, core):
         """Directory vendors this buyer currently has under contract."""
         ids = set()
         for r in visible("record", g.user, False):
+            if r["kind"] != "vendor":
+                continue
             match = directory_vendor(r["vendor_name"])
             if match or r["vendor_id"]:
                 ids.add(match["id"] if match else r["vendor_id"])
@@ -551,7 +563,7 @@ def register(app, core):
     app.extensions["current_vendor_ids"] = current_vendor_ids
 
     def vendor_records(archived=False):
-        rows = [with_terms(r) for r in visible("record", g.user, archived)]
+        rows = [with_terms(r) for r in visible("record", g.user, archived) if r["kind"] == "vendor"]
         return sorted(rows, key=lambda r: (r["expires"] or "9999", r["vendor_name"].lower()))
 
     def directory_vendor(name):
@@ -559,6 +571,20 @@ def register(app, core):
             "SELECT id, company_name FROM vendors WHERE LOWER(TRIM(company_name))=LOWER(?) "
             "AND status='active'", (name,), one=True,
         )
+
+    def record_tab(kind):
+        return next(t for t, v in RECORD_TABS.items() if v[0] == kind)
+
+    def my_partners(archived=False):
+        rows = [r for r in visible("record", g.user, archived) if r["kind"] != "vendor"]
+        return sorted(rows, key=lambda r: r["vendor_name"].lower())
+
+    def form_partner_id(current=None):
+        """The partner a vendor is bought through; only one the buyer can see."""
+        if current and field("partner_id", 10) == "keep":
+            return current["partner_id"]
+        partner_id = request.form.get("partner_id", type=int)
+        return partner_id if partner_id in {p["id"] for p in my_partners()} else None
 
     def form_term():
         start, ok_start = form_date("start_date")
@@ -604,6 +630,26 @@ def register(app, core):
     @app.route("/app/buyer/manage", methods=("GET", "POST"))
     @core.role_required("buyer")
     def buyer_manage():
+        tab = request.args.get("tab")
+        tab = tab if tab in RECORD_TABS else "vendors"
+        kind = RECORD_TABS[tab][0]
+        if request.method == "POST" and kind != "vendor":
+            name = field("vendor_name", 120)
+            if not name:
+                flash("Enter the company's name.", "error")
+                return redirect(url_for("buyer_manage", tab=tab, add=1))
+            vendor = directory_vendor(name)
+            values = {"kind": kind, "vendor_id": vendor["id"] if vendor else None,
+                      "vendor_name": vendor["company_name"] if vendor else name,
+                      "notes": field("notes", 2000),
+                      **{n: field(n, limit) for n, limit in PARTNER_FIELDS}}
+            record_id = dbm.execute(
+                f"INSERT INTO vendor_records (owner_user_id, {', '.join(values)}) "
+                f"VALUES (?, {', '.join('?' * len(values))})", (g.user["id"], *values.values()))
+            add_contacts_from_form("record", load("record", record_id))
+            share_from_form("record", record_id)
+            flash(f"{values['vendor_name']} added.", "success")
+            return redirect(url_for("buyer_manage_record", item_id=record_id))
         if request.method == "POST":
             name = field("vendor_name", 120)
             term, error = form_term()
@@ -621,10 +667,10 @@ def register(app, core):
                 return redirect(url_for("buyer_manage", add=1, vendor=name))
             record_id = dbm.execute(
                 "INSERT INTO vendor_records (owner_user_id, vendor_id, vendor_name, product, "
-                "reminder_days, notes) VALUES (?, ?, ?, ?, ?, ?)",
+                "reminder_days, notes, partner_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (g.user["id"], vendor["id"] if vendor else None,
                  vendor["company_name"] if vendor else name, field("product", 160),
-                 form_reminder(), field("notes", 2000)),
+                 form_reminder(), field("notes", 2000), form_partner_id()),
             )
             insert_term(record_id, term)
             add_contacts_from_form("record", load("record", record_id))
@@ -632,14 +678,25 @@ def register(app, core):
             flash("Vendor added.", "success")
             return redirect(url_for("buyer_manage_record", item_id=record_id))
         archived = request.args.get("view") == "archived"
-        records = vendor_records(archived)
+        partners = my_partners()
+        if kind == "vendor":
+            records = vendor_records(archived)
+            partner_names = {p["id"]: p["vendor_name"] for p in partners}
+        else:
+            records = [r for r in my_partners(archived) if r["kind"] == kind]
+            bought = vendor_records()
         for r in records:
             theirs = [c for c in contacts_for("record", r["id"]) if c["side"] == "theirs"]
             r["rep"] = theirs[0] if theirs else None
+            if kind == "vendor":
+                r["partner_name"] = partner_names.get(r["partner_id"])
+            else:
+                r["vendor_count"] = sum(1 for v in bought if v["partner_id"] == r["id"])
         names = [v["company_name"] for v in dbm.query(
             "SELECT company_name FROM vendors WHERE status='active' ORDER BY LOWER(company_name)")]
         return render_template(
             "buyer/manage.html", records=records, archived=archived, vendor_names=names,
+            tab=tab, tabs=RECORD_TABS, kind=kind, partners=partners,
             reminder_choices=REMINDER_CHOICES, prefill=request.args.get("vendor", "")[:120],
             sellers=vendor_sellers(), coworkers=coworkers(),
             show_add=bool(request.args.get("add")),
@@ -670,6 +727,23 @@ def register(app, core):
     @core.role_required("buyer")
     def buyer_manage_record(item_id):
         record = load("record", item_id)
+        if request.method == "POST" and record["kind"] != "vendor":
+            name = field("vendor_name", 120)
+            if not name:
+                flash("Enter the company's name.", "error")
+            else:
+                vendor = directory_vendor(name)
+                kind = field("record_kind", 20)
+                values = {"kind": kind if kind in ("channel", "alliance") else record["kind"],
+                          "vendor_id": vendor["id"] if vendor else None,
+                          "vendor_name": vendor["company_name"] if vendor else name,
+                          "notes": field("notes", 2000),
+                          **{n: field(n, limit) for n, limit in PARTNER_FIELDS}}
+                dbm.execute(
+                    f"UPDATE vendor_records SET {', '.join(k + '=?' for k in values)} WHERE id=?",
+                    (*values.values(), item_id))
+                flash("Saved.", "success")
+            return redirect(url_for("buyer_manage_record", item_id=item_id))
         if request.method == "POST":
             name = field("vendor_name", 120)
             if not name:
@@ -678,15 +752,21 @@ def register(app, core):
                 vendor = directory_vendor(name)
                 dbm.execute(
                     "UPDATE vendor_records SET vendor_id=?, vendor_name=?, product=?, "
-                    "reminder_days=?, notes=? WHERE id=?",
+                    "reminder_days=?, notes=?, partner_id=? WHERE id=?",
                     (vendor["id"] if vendor else None, vendor["company_name"] if vendor else name,
-                     field("product", 160), form_reminder(), field("notes", 2000), item_id),
+                     field("product", 160), form_reminder(), field("notes", 2000),
+                     form_partner_id(record), item_id),
                 )
                 flash("Saved.", "success")
             return redirect(url_for("buyer_manage_record", item_id=item_id))
         record = with_terms(record)
+        partners = my_partners()
         return render_template(
             "buyer/manage_record.html", record=record, reminder_choices=REMINDER_CHOICES,
+            tab=record_tab(record["kind"]), tabs=RECORD_TABS, partners=partners,
+            hidden_partner=bool(record["partner_id"])
+            and record["partner_id"] not in {p["id"] for p in partners},
+            their_vendors=[v for v in vendor_records() if v["partner_id"] == item_id],
             in_directory=bool(directory_vendor(record["vendor_name"])),
             requested=dbm.query(
                 "SELECT status FROM vendor_requests WHERE requested_by_user_id=? "
@@ -698,7 +778,8 @@ def register(app, core):
     @app.route("/app/buyer/manage/<int:item_id>/terms", methods=("POST",))
     @core.role_required("buyer")
     def buyer_manage_term(item_id):
-        load("record", item_id)
+        if load("record", item_id)["kind"] != "vendor":
+            abort(404)
         save_term(item_id, "vendor_terms", "record_id", "vendor")
         return redirect(url_for("buyer_manage_record", item_id=item_id))
 

@@ -1087,3 +1087,14 @@ CREATE TABLE account_terms (id SERIAL PRIMARY KEY, account_id INTEGER NOT NULL R
 CREATE TABLE seller_account_shares (account_id INTEGER NOT NULL REFERENCES seller_accounts(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, PRIMARY KEY (account_id, user_id));
 CREATE TABLE seller_invites (id SERIAL PRIMARY KEY, seller_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, email TEXT NOT NULL, sent_at TEXT NOT NULL);
 ALTER TABLE tracked_contacts ADD COLUMN account_id INTEGER REFERENCES seller_accounts(id) ON DELETE CASCADE;
+
+-- Buyer Manage tabs: vendor_records also holds channel and alliance partners.
+ALTER TABLE vendor_records ADD COLUMN kind TEXT NOT NULL DEFAULT 'vendor' CHECK (kind IN ('vendor','channel','alliance'));
+ALTER TABLE vendor_records ADD COLUMN partner_id INTEGER REFERENCES vendor_records(id) ON DELETE SET NULL;
+ALTER TABLE vendor_records ADD COLUMN website TEXT NOT NULL DEFAULT '';
+ALTER TABLE vendor_records ADD COLUMN phone TEXT NOT NULL DEFAULT '';
+ALTER TABLE vendor_records ADD COLUMN address TEXT NOT NULL DEFAULT '';
+ALTER TABLE vendor_records ADD COLUMN city TEXT NOT NULL DEFAULT '';
+ALTER TABLE vendor_records ADD COLUMN state TEXT NOT NULL DEFAULT '';
+ALTER TABLE vendor_records ADD COLUMN postal_code TEXT NOT NULL DEFAULT '';
+ALTER TABLE vendor_records ADD COLUMN country TEXT NOT NULL DEFAULT '';

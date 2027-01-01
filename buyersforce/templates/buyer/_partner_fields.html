@@ -1,0 +1,25 @@
+{# A channel or alliance partner. Vars: record (or none), vendor_names. #}
+<div class="form-row">
+  <div class="field"><label>Company name</label>
+    <input type="text" name="vendor_name" required list="partnerCompanies" autocomplete="off" data-company-source value="{{ record.vendor_name if record else '' }}">
+    <datalist id="partnerCompanies">{% for n in vendor_names or [] %}<option value="{{ n }}">{% endfor %}</datalist>
+  </div>
+  <div class="field"><label>Website</label><input type="text" name="website" value="{{ record.website if record else '' }}"></div>
+  <div class="field"><label>Main phone</label><input type="tel" name="phone" value="{{ record.phone if record else '' }}"></div>
+</div>
+<div class="field"><label>Street address</label><input type="text" name="address" value="{{ record.address if record else '' }}"></div>
+<div class="form-row">
+  <div class="field"><label>City</label><input type="text" name="city" value="{{ record.city if record else '' }}"></div>
+  <div class="field"><label>State / region</label><input type="text" name="state" value="{{ record.state if record else '' }}"></div>
+  <div class="field"><label>Postal code</label><input type="text" name="postal_code" value="{{ record.postal_code if record else '' }}"></div>
+  <div class="field"><label>Country</label><input type="text" name="country" value="{{ record.country if record else '' }}"></div>
+</div>
+{% if record %}
+<div class="field"><label>Type</label>
+  <select name="record_kind">
+    <option value="channel" {{ 'selected' if record.kind == 'channel' }}>Channel partner</option>
+    <option value="alliance" {{ 'selected' if record.kind == 'alliance' }}>Alliance partner</option>
+  </select>
+</div>
+{% endif %}
+<div class="field"><label>Notes</label><textarea name="notes" rows="2">{{ record.notes if record else '' }}</textarea></div>

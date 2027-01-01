@@ -125,6 +125,8 @@ def run_migrations():
             _load_sample_long_messages_2026_12_31(cur)
             _add_customers_and_partners_2026_12_31(cur)
             _load_sample_network_2026_12_31(cur)
+            _add_buyer_partners_2027_01_01(cur)
+            _load_sample_buyer_2027_01_01(cur)
             cur.execute("ALTER TABLE calendar_attendees ADD COLUMN IF NOT EXISTS token TEXT")
             cur.execute(
                 """CREATE TABLE IF NOT EXISTS calendar_feeds (
@@ -2793,6 +2795,22 @@ def _load_sample_network_2026_12_31(cur):
     import sample_network
 
     sample_network.load(cur)
+
+
+def _add_buyer_partners_2027_01_01(cur):
+    """Buyer Manage tabs: vendor_records also holds channel and alliance partners."""
+    cur.execute("ALTER TABLE vendor_records ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'vendor' "
+                "CHECK (kind IN ('vendor','channel','alliance'))")
+    cur.execute("ALTER TABLE vendor_records ADD COLUMN IF NOT EXISTS partner_id INTEGER "
+                "REFERENCES vendor_records(id) ON DELETE SET NULL")
+    for column in ("website", "phone", "address", "city", "state", "postal_code", "country"):
+        cur.execute(f"ALTER TABLE vendor_records ADD COLUMN IF NOT EXISTS {column} TEXT NOT NULL DEFAULT ''")
+
+
+def _load_sample_buyer_2027_01_01(cur):
+    import sample_buyer
+
+    sample_buyer.load(cur)
 
 
 if __name__ == "__main__":
