@@ -5600,6 +5600,17 @@ def _set_company_types(vendor_id, types):
                 (int("oem" in types), int("channel" in types), int("alliance" in types), vendor_id))
 
 
+def company_type_counts():
+    """Listed companies in all, and per type. One can have several types,
+    so the types can add up to more than the total."""
+    sums = ", ".join(f"SUM(is_{k}) AS {k}" for k, _ in COMPANY_TYPES)
+    row = dbm.query(f"SELECT COUNT(*) AS total, {sums} FROM vendors WHERE status = 'active'", one=True)
+    return {k: row[k] or 0 for k in ["total"] + [k for k, _ in COMPANY_TYPES]}
+
+
+app.jinja_env.globals["company_type_counts"] = company_type_counts
+
+
 def _company_types_condition(types):
     """SQL for "any of these types"; the keys come from COMPANY_TYPES only."""
     return " AND (" + " OR ".join(f"is_{k} = 1" for k in types) + ")" if types else ""

@@ -1,3 +1,8 @@
+{% set counts = company_type_counts() %}
+<p class="type-counts">
+  <span>All Vendors <strong>{{ counts.total }}</strong></span>
+  {% for key, label in company_types %}<span>{{ label }} <strong>{{ counts[key] }}</strong></span>{% endfor %}
+</p>
 <details class="segment-filter" {{ 'open' if selected_types }}>
   <summary>Filter by company type{% if selected_types %} ({{ selected_types|length }} selected){% endif %}</summary>
   <div class="segment-grid">
