@@ -11,6 +11,16 @@
   {% if record.kind == 'customer' %}<div>{% set r = record %}{% include "buyer/_renewal_badge.html" %}</div>{% endif %}
 </div>
 
+{% if record.kind != 'customer' and not in_directory %}
+<div class="card" style="margin-bottom:18px; background:var(--brand-tint);">
+  <div class="row-actions" style="justify-content:space-between;">
+    <span>{{ record.company_name }} isn't listed on BuyersForce yet.</span>
+    {% if requested and requested.status == 'pending' %}<span class="badge badge-warning">Request pending review</span>
+    {% else %}<a class="btn btn-primary btn-sm" href="{{ url_for('seller_suggest_vendor', company_name=record.company_name, type=record.kind) }}">Request they be added</a>{% endif %}
+  </div>
+</div>
+{% endif %}
+
 {% if record.kind == 'customer' %}
 <div class="section-title"><h2>Contract and price history</h2></div>
 {% set terms_url = url_for('seller_customer_term', item_id=record.id) %}

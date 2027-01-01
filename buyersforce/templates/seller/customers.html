@@ -16,6 +16,10 @@
   <form method="post" action="{{ url_for('seller_customers', tab=tab) }}" style="margin-top:14px;">
     {% set record = none %}
     {% include "seller/_account_fields.html" %}
+    {% if kind != 'customer' %}
+    {% set request_url, request_type, save_label = url_for('seller_network_request'), kind, 'Save ' ~ singular %}
+    {% include "_request_listing.html" %}
+    {% endif %}
     {% if kind == 'customer' %}
     <div class="form-row">
       <div class="field"><label>Contract start date</label><input type="date" name="start_date"></div>
@@ -88,4 +92,5 @@
 {% else %}
 <div class="card empty-state"><div class="icon">🤝</div>{{ 'Nothing archived.' if archived else 'No ' ~ tabs[tab][1]|lower ~ ' yet.' }}</div>
 {% endif %}
+{% if kind != 'customer' %}{% set known_names = company_names %}{% include "_request_listing_script.html" %}{% endif %}
 {% endblock %}

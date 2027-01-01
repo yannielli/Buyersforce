@@ -1,0 +1,5 @@
+{# Company type checkboxes. Var: selected_types_field (list of keys). #}
+<div class="field"><label>Company type (choose all that apply) *</label>
+  <input type="hidden" name="company_types_shown" value="1">
+  <div class="check-list">{% for key, label in company_types %}<label><input type="checkbox" name="company_types" value="{{ key }}" {{ 'checked' if key in selected_types_field }}> {{ label }}</label>{% endfor %}</div>
+</div>

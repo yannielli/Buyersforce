@@ -127,6 +127,7 @@ def run_migrations():
             _load_sample_network_2026_12_31(cur)
             _add_buyer_partners_2027_01_01(cur)
             _load_sample_buyer_2027_01_01(cur)
+            _add_company_types_2027_01_01(cur)
             cur.execute("ALTER TABLE calendar_attendees ADD COLUMN IF NOT EXISTS token TEXT")
             cur.execute(
                 """CREATE TABLE IF NOT EXISTS calendar_feeds (
@@ -2805,6 +2806,14 @@ def _add_buyer_partners_2027_01_01(cur):
                 "REFERENCES vendor_records(id) ON DELETE SET NULL")
     for column in ("website", "phone", "address", "city", "state", "postal_code", "country"):
         cur.execute(f"ALTER TABLE vendor_records ADD COLUMN IF NOT EXISTS {column} TEXT NOT NULL DEFAULT ''")
+
+
+def _add_company_types_2027_01_01(cur):
+    """OEM/vendor, channel partner/reseller, alliance partner/consultant."""
+    for column, default in (("is_oem", 1), ("is_channel", 0), ("is_alliance", 0)):
+        cur.execute(f"ALTER TABLE vendors ADD COLUMN IF NOT EXISTS {column} INTEGER NOT NULL DEFAULT {default}")
+    cur.execute("ALTER TABLE vendor_requests ADD COLUMN IF NOT EXISTS proposed_types TEXT NOT NULL DEFAULT 'oem'")
+    cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS company_types TEXT NOT NULL DEFAULT ''")
 
 
 def _load_sample_buyer_2027_01_01(cur):

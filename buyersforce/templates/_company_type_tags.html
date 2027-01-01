@@ -1,0 +1,2 @@
+{# Shown on a directory card unless the company is only an OEM/vendor. Var: v. #}
+{% if v.is_channel or v.is_alliance %}<div>{% for key, label in company_types if key in vendor_types(v) %}<span class="badge badge-brand" style="margin:0 4px 4px 0;">{{ label }}</span>{% endfor %}</div>{% endif %}

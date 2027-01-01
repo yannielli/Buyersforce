@@ -1,0 +1,12 @@
+<details class="segment-filter" {{ 'open' if selected_types }}>
+  <summary>Filter by company type{% if selected_types %} ({{ selected_types|length }} selected){% endif %}</summary>
+  <div class="segment-grid">
+    {% for key, label in company_types %}
+    <label><input type="checkbox" name="company_type" value="{{ key }}" form="discover-form" {{ 'checked' if key in selected_types }}> {{ label }}</label>
+    {% endfor %}
+  </div>
+  <div class="filter-actions">
+    <button class="btn btn-primary btn-sm" type="submit" form="discover-form">Apply filters</button>
+  </div>
+</details>
+

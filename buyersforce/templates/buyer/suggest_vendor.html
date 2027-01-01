@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% block title %}Suggest a vendor{% endblock %}
+{% block title %}Suggest a company{% endblock %}
 {% block content %}
 <div class="page-header">
   <div>
     <span class="eyebrow">Vendor discovery</span>
-    <h1>Suggest a vendor</h1>
-    <p class="lede">Know a company that should be on BuyersForce? Tell us what you know — a
+    <h1>Suggest a company</h1>
+    <p class="lede">Know a vendor, reseller or consultant that should be on BuyersForce? Tell us what you know — a
       BuyersForce admin will review it and follow up with you right here, in Message.</p>
   </div>
   <a href="{{ url_for('buyer_discover') }}" class="btn btn-ghost btn-sm">← Back to Discover</a>
@@ -13,6 +13,8 @@
 
 <div class="card" style="max-width:640px;">
   <form method="post">
+    {% set selected_types_field = [request.args.get('type')] if request.args.get('type') else [] %}
+    {% include "_company_types_field.html" %}
     <div class="form-row">
       <div class="field"><label>Company name *</label><input type="text" name="company_name" id="suggest-company-name" value="{{ request.args.get('company_name', '') }}" required></div>
       <div class="field"><label>Website *</label><input type="url" name="website" id="suggest-website" placeholder="https://" required></div>

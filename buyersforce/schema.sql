@@ -1098,3 +1098,11 @@ ALTER TABLE vendor_records ADD COLUMN city TEXT NOT NULL DEFAULT '';
 ALTER TABLE vendor_records ADD COLUMN state TEXT NOT NULL DEFAULT '';
 ALTER TABLE vendor_records ADD COLUMN postal_code TEXT NOT NULL DEFAULT '';
 ALTER TABLE vendor_records ADD COLUMN country TEXT NOT NULL DEFAULT '';
+
+-- What kind of company a listing is; it can be more than one.
+ALTER TABLE vendors ADD COLUMN is_oem INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE vendors ADD COLUMN is_channel INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE vendors ADD COLUMN is_alliance INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE vendor_requests ADD COLUMN proposed_types TEXT NOT NULL DEFAULT 'oem';
+-- a seller's own pick, applied to the listing when allowed
+ALTER TABLE users ADD COLUMN company_types TEXT NOT NULL DEFAULT '';

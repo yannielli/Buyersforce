@@ -1,0 +1,11 @@
+{# Company type on a seller's account. Vars: types_company, types_user (id or
+   none), types_stored. Read-only once the listing belongs to its admin. #}
+{% set selected_types_field, may_edit = seller_type_choice(types_company, types_user, types_stored) %}
+{% if may_edit %}
+  {% include "_company_types_field.html" %}
+{% else %}
+<div class="field"><label>Company type</label>
+  <p style="margin:0;">{% for key, label in company_types if key in selected_types_field %}<span class="badge badge-brand" style="margin-right:4px;">{{ label }}</span>{% endfor %}</p>
+  <p class="hint" style="margin-top:4px;">Your company's listing admin sets this on My Company.</p>
+</div>
+{% endif %}

@@ -1,3 +1,3 @@
-<div class="tabs">
-  {% for key, v in tabs.items() %}<a href="{{ url_for('seller_customers', tab=key) }}" class="{{ 'active' if tab == key }}">{{ v[1] }}</a>{% endfor %}
+<div class="tabs tabs-named">
+  {% for key, v in tabs.items() %}<a href="{{ url_for('seller_customers', tab=key) }}" class="{{ 'active' if tab == key }}">{{ v[1] }}{% if key in tab_second_names %}<span class="tab-sub">{{ tab_second_names[key] }}</span>{% endif %}</a>{% endfor %}
 </div>

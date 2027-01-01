@@ -28,6 +28,7 @@
         <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
           <input type="text" name="title" value="{{ u.title }}" placeholder="Title" style="font-size:12.5px; width:120px; padding:3px 6px;">
           <input type="text" name="company" value="{{ u.company }}" placeholder="Company" style="font-size:12.5px; width:150px; padding:3px 6px;">
+          {% if u.role == 'seller' and u.company_types %}<span class="hint">Company type picked: {% for key, label in company_types if key in u.company_types.split(',') %}{{ label }}{{ ', ' if not loop.last }}{% endfor %}</span>{% endif %}
           <span class="hint">{{ u.email }} · {{ u.phone }} · {{ WORLD_COUNTRY_NAMES.get(u.country, u.country) }} · {{ u.state }}</span>
         </div>
       </form>
@@ -167,6 +168,8 @@
         <div class="field"><label>Tagline</label><input type="text" name="tagline" value="{{ r.tagline or '' }}"></div>
       </div>
       <div class="field"><label>Description</label><textarea name="description" style="min-height:70px;">{{ r.description or '' }}</textarea></div>
+      {% set selected_types_field = r.proposed_types_list %}
+      {% include "_company_types_field.html" %}
       {% set picklist_label = "Technology Category" %}
       {% set picklist_hint = none %}
       {% set picklist_field_name = "technology_categories" %}

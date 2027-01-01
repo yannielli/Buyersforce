@@ -1,0 +1,11 @@
+{# An unlisted company must be requested before it's saved. Vars: request_url,
+   request_type (oem / channel / alliance), save_label. Needs company_names
+   via known_names and _request_listing_script.html on the page. #}
+<div class="vendor-request field" id="vendorRequest" data-url="{{ request_url }}" data-type="{{ request_type }}" data-save="{{ save_label }}" hidden>
+  <span><strong data-name></strong> isn't on BuyersForce yet. Request they be added before saving. <span class="required-asterisk">*</span></span>
+  <div class="vendor-request-row">
+    <input type="text" id="vendorRequestSite" placeholder="Their website (optional)" aria-label="Company website">
+    <button type="button" class="btn btn-sienna btn-sm">Request they be added</button>
+  </div>
+  <span class="hint" role="status" data-status></span>
+</div>

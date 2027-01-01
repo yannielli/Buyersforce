@@ -58,6 +58,7 @@
       {{ vendor.initials }}
     </span>
     <p style="font-size:15px; font-weight:600; margin:4px 0 0;">{{ vendor.company_name }}</p>
+    <p style="margin:4px 0;">{% for key, label in company_types if key in vendor_types(vendor) %}<span class="badge badge-brand" style="margin-right:4px;">{{ label }}</span>{% endfor %}</p>
     <p class="hint" style="margin:2px 0 10px;">{{ vendor.tagline }}</p>
     <p>{{ vendor.description }}</p>
     {% if vendor.website %}
@@ -238,6 +239,8 @@
         });
       </script>
 
+      {% set selected_types_field = vendor_types(vendor) %}
+      {% include "_company_types_field.html" %}
       {% set picklist_label = "Technology Category" %}
       {% set picklist_hint = "Select every category your product fits — this is the first thing buyers search by." %}
       {% set picklist_field_name = "technology_categories" %}

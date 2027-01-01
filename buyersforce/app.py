@@ -884,6 +884,7 @@ def signup():
         password = request.form.get("password", "")
         confirm = request.form.get("confirm", "")
         agree_legal = request.form.get("agree_legal") == "on"
+        types = _parse_company_types(request.form.getlist("company_types")) if role == "seller" else []
 
         if no_linkedin:
             # Some people genuinely don't have a LinkedIn account. We still
@@ -899,6 +900,8 @@ def signup():
         elif not all((first_name, last_name, company, title, work_email, personal_email,
                       phone, country, state, password)):
             error = "All fields are required."
+        elif role == "seller" and not types:
+            error = "Choose at least one company type."
         elif "@" not in work_email:
             error = "Work email doesn't look like a valid email address."
         elif "@" not in personal_email:
@@ -925,6 +928,7 @@ def signup():
             form_data = request.form.to_dict()
             form_data["no_linkedin"] = no_linkedin
             form_data["agree_legal"] = agree_legal
+            form_data["company_types"] = types
             return render_template(
                 "signup.html", us_states=US_STATES, phone_countries=PHONE_COUNTRIES,
                 world_countries=WORLD_COUNTRIES, form_data=form_data,
@@ -940,6 +944,9 @@ def signup():
              country, state, linkedin_url, int(no_linkedin),
              datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S"), LEGAL_DOC_VERSION),
         )
+        if types:
+            # reaches the listing when the account is approved
+            dbm.execute("UPDATE users SET company_types=? WHERE id=?", (",".join(types), new_user_id))
         _send_work_email_verification(new_user_id, work_email, first_name)
         return render_template("signup_pending.html")
     return render_template(
@@ -964,14 +971,18 @@ def vendor_signup():
         contact_title = request.form.get("contact_title", "").strip()
         contact_email = request.form.get("contact_email", "").strip().lower()
         contact_phone = request.form.get("contact_phone", "").strip()
-        if not all((company_name, website, contact_name, contact_title, contact_email, contact_phone)):
+        types = _parse_company_types(request.form.getlist("company_types"))
+        if not types:
+            flash("Choose at least one company type.", "error")
+        if not types or not all((company_name, website, contact_name, contact_title, contact_email, contact_phone)):
             flash(
-                "Company name, website, and your name/title/email/phone are all required "
+                "Company type, company name, website, and your name/title/email/phone are all required "
                 "so a BuyersForce admin can reach you.", "error",
             )
             form_data = request.form.to_dict()
             form_data["segments"] = request.form.getlist("segments")
             form_data["technology_categories"] = request.form.getlist("technology_categories")
+            form_data["company_types"] = types
             return render_template(
                 "vendor_signup.html", all_segments=all_technology_segments(),
                 all_technology_categories=all_technology_categories(),
@@ -1002,11 +1013,11 @@ def vendor_signup():
         dbm.execute(
             "INSERT INTO vendor_requests (kind, company_name, website, tagline, description, "
             "proposed_segments, proposed_technology_categories, company_size, founded_year, "
-            "hq_location, contact_name, contact_title, contact_email, contact_phone) "
-            "VALUES ('seller_signup', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "hq_location, contact_name, contact_title, contact_email, contact_phone, proposed_types) "
+            "VALUES ('seller_signup', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (company_name, website, tagline, description, ",".join(segments),
              ",".join(technology_categories), company_size, founded_year, hq_location,
-             contact_name, contact_title, contact_email, contact_phone),
+             contact_name, contact_title, contact_email, contact_phone, ",".join(types)),
         )
 
         admin = get_admin_user()
@@ -1085,8 +1096,12 @@ def accept_invite(token):
         confirm = request.form.get("confirm", "")
         name = request.form.get("name", "").strip() or invite["name"] or invite["email"].split("@")[0]
         agree_legal = request.form.get("agree_legal") == "on"
+        types = _parse_company_types(request.form.getlist("company_types"))
         error = None
-        if len(password) < 8:
+        if (not existing_user and invite["role"] == "seller" and request.form.get("company_types_shown")
+                and not types):
+            error = "Choose at least one company type."
+        elif len(password) < 8:
             error = "Password must be at least 8 characters."
         elif password != confirm:
             error = "Passwords don't match."
@@ -1119,6 +1134,8 @@ def accept_invite(token):
                     # see _ensure_unclaimed_vendor_for_company for why it never
                     # grants edit access to the company's listing.
                     _ensure_unclaimed_vendor_for_company(invite["company"])
+                    if types:
+                        save_seller_types(user_id, invite["company"], types)
             dbm.execute("UPDATE invites SET used_at = ? WHERE id = ?", (now_str, invite["id"]))
             # Backfill any evaluation(s) this person was added to as a
             # brand-new teammate before they had an account -- see
@@ -1409,6 +1426,10 @@ def _apply_profile_form(user, form, files=None):
         return photo_error
     remove_photo = form.get("remove_photo") == "on"
 
+    types = _parse_company_types(form.getlist("company_types")) if user["role"] == "seller" else []
+    if user["role"] == "seller" and form.get("company_types_shown") and not types:
+        return "Choose at least one company type."
+
     company_logo, company_logo_error = None, None
     if user["role"] == "buyer":
         company_logo, company_logo_error = _read_uploaded_vendor_logo(
@@ -1471,6 +1492,9 @@ def _apply_profile_form(user, form, files=None):
         vendor = dbm.query("SELECT * FROM vendors WHERE seller_user_id = ?", (user["id"],), one=True)
         if vendor:
             dbm.execute("UPDATE vendors SET company_name=? WHERE id=?", (company, vendor["id"]))
+    # the boxes showed the old company's types, so they don't carry to a new one
+    if types and not company_changed:
+        save_seller_types(user["id"], company, types)
     if company_changed:
         log_activity(user["id"], f"changed their own company from {user['company']} to {company}")
     return None
@@ -1694,6 +1718,7 @@ def _admin_access_control_context():
     pending_vendor_requests = [
         {
             **dict(r),
+            "proposed_types_list": _parse_company_types((r["proposed_types"] or "oem").split(",")),
             "proposed_segments_list": _parse_proposed_segments(r["proposed_segments"], known_segments),
             "proposed_technology_categories_list": _parse_proposed_technology_categories(
                 r["proposed_technology_categories"], known_categories
@@ -1940,7 +1965,7 @@ _BLANK_ADMIN_VENDOR = {
     "company_size": "", "founded_year": "", "hq_location": "", "contact_name": "",
     "contact_email": "", "contact_phone": "", "contact_phone_country": "US",
     "ownership_status": "", "stock_ticker": "", "accent": "#2a78d6", "initials": "VN",
-    "logo_upload_data_url": None, "logo_link_url": "",
+    "logo_upload_data_url": None, "logo_link_url": "", "is_oem": 1,
 }
 
 
@@ -2307,6 +2332,9 @@ def admin_approve_signup(user_id):
         # My Company ("I am the company admin...") and Kevin approves the
         # request, or Kevin assigns one directly from the admin Vendors page.
         _ensure_unclaimed_vendor_for_company(company)
+        types = _parse_company_types((user["company_types"] or "").split(","))
+        if types:
+            save_seller_types(user_id, company, types)
     log_activity(user_id, "account approved by admin")
     emailer.send_signup_decision(user["email"], approved=True, login_url=url_for("login", _external=True))
     flash(f"{name} approved.", "success")
@@ -5239,6 +5267,8 @@ def admin_vendor_request_decide(request_id):
         return redirect(url_for("admin_access_control"))
 
     # action == "approve"
+    types = (_parse_company_types(request.form.getlist("company_types"))
+             or _parse_company_types((req["proposed_types"] or "").split(",")) or ["oem"])
     accent, initials = _derive_vendor_accent_initials(company_name)
     category = " / ".join(technology_categories) if technology_categories else "Uncategorized"
     seller_user_id = None
@@ -5267,6 +5297,7 @@ def admin_vendor_request_decide(request_id):
         (seller_user_id, company_name, category, tagline, description, website, accent, initials,
          company_size, founded_year, hq_location, contact_email, contact_phone, req["kind"]),
     )
+    _set_company_types(vendor_id, types)
     for seg in dict.fromkeys(segments):
         dbm.execute("INSERT INTO vendor_segments (vendor_id, segment) VALUES (?, ?)", (vendor_id, seg))
     for cat in dict.fromkeys(technology_categories):
@@ -5542,6 +5573,69 @@ def _derive_initials(company_name):
     return "".join(w[0] for w in company_name.split()[:2]).upper() or "VN"
 
 
+# key (also the vendors.is_<key> column) -> label. A company can be several.
+COMPANY_TYPES = [
+    ("oem", "OEM / Vendor"),
+    ("channel", "Channel Partner / Reseller"),
+    ("alliance", "Alliance Partner / Consultant"),
+]
+app.jinja_env.globals["company_types"] = COMPANY_TYPES
+# the other name buyers or sellers use for a partner tab
+app.jinja_env.globals["tab_second_names"] = {"channel": "Resellers", "alliance": "Consultants"}
+
+
+def _parse_company_types(values):
+    return [k for k, _label in COMPANY_TYPES if k in values]
+
+
+def _vendor_types(vendor):
+    return [k for k, _label in COMPANY_TYPES if vendor.get(f"is_{k}")]
+
+
+app.jinja_env.globals["vendor_types"] = _vendor_types
+
+
+def _set_company_types(vendor_id, types):
+    dbm.execute("UPDATE vendors SET is_oem=?, is_channel=?, is_alliance=? WHERE id=?",
+                (int("oem" in types), int("channel" in types), int("alliance" in types), vendor_id))
+
+
+def _company_types_condition(types):
+    """SQL for "any of these types"; the keys come from COMPANY_TYPES only."""
+    return " AND (" + " OR ".join(f"is_{k} = 1" for k in types) + ")" if types else ""
+
+
+def _blank_listing(vendor):
+    """A listing made automatically at signup that nobody has filled in."""
+    return (not vendor["seller_user_id"] and vendor["category"] == "Uncategorized"
+            and not (vendor["description"] or vendor["tagline"] or vendor["website"]))
+
+
+def seller_type_choice(company, user_id=None, stored=""):
+    """(types to show, may this seller change them) for the account pages.
+    A filled-in listing is only changed by its company admin."""
+    vendor = seller_company_vendor({"id": user_id or 0, "company": company or ""}) if company else None
+    stored = _parse_company_types((stored or "").split(","))
+    if not vendor:
+        return stored, True
+    if user_id and vendor["seller_user_id"] == user_id:
+        return _vendor_types(vendor), True
+    if _blank_listing(vendor):
+        return stored or _vendor_types(vendor), True
+    return _vendor_types(vendor), False
+
+
+app.jinja_env.globals["seller_type_choice"] = seller_type_choice
+
+
+def save_seller_types(user_id, company, types):
+    """Keep a seller's choice, and put it on the company listing if allowed."""
+    dbm.execute("UPDATE users SET company_types=? WHERE id=?", (",".join(types), user_id))
+    vendor = seller_company_vendor({"id": user_id, "company": company})
+    if vendor and (vendor["seller_user_id"] == user_id or _blank_listing(vendor)):
+        _set_company_types(vendor["id"], types)
+
+
 def _derive_vendor_accent_initials(company_name):
     """Same formula admin_approve_signup already uses for an
     auto-created seller vendor row -- kept here as one place so the
@@ -5787,6 +5881,8 @@ def buyer_discover():
     ]
     sql = "SELECT * FROM vendors WHERE 1=1 AND status = 'active'"
     args = []
+    selected_types = _parse_company_types(request.args.getlist("company_type"))
+    sql += _company_types_condition(selected_types)
     if technology_categories:
         placeholders = ",".join(["?"] * len(technology_categories))
         sql += (
@@ -5853,6 +5949,7 @@ def buyer_discover():
         })
     return render_template(
         "buyer/discover.html",
+        selected_types=selected_types,
         vendors=vendor_data,
         current_ids=current_ids,
         mine=mine,
@@ -5873,7 +5970,7 @@ def buyer_discover():
 
 def submit_vendor_referral(admin, company_name, website="", segments=(), company_size=None,
                            founded_year=None, hq_location="", contact_name="", contact_email="",
-                           contact_phone="", notes=""):
+                           contact_phone="", notes="", types=("oem",), kind="buyer_referral"):
     """A buyer asking for a company to be added: a message to the admin plus
     the pending request. Returns the thread it was sent on."""
     thread = get_or_create_direct_thread(g.user["id"], admin["id"])
@@ -5883,6 +5980,7 @@ def submit_vendor_referral(admin, company_name, website="", segments=(), company
     summary_lines = [
         f"New vendor suggestion: {company_name}" + (f" ({website})" if website else ""),
         "Status: Pending BuyersForce review & approval",
+        f"Type: {', '.join(label for key, label in COMPANY_TYPES if key in types)}",
     ]
     if segments:
         summary_lines.append(f"Segments: {', '.join(segments)}")
@@ -5908,12 +6006,12 @@ def submit_vendor_referral(admin, company_name, website="", segments=(), company
     dbm.execute(
         "INSERT INTO vendor_requests (kind, requested_by_user_id, company_name, website, "
         "proposed_segments, company_size, founded_year, hq_location, contact_name, "
-        "contact_email, contact_phone, notes, thread_id) "
-        "VALUES ('buyer_referral', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (g.user["id"], company_name, website, ",".join(segments), company_size, founded_year,
-         hq_location, contact_name, contact_email, contact_phone, notes, thread["id"]),
+        "contact_email, contact_phone, notes, thread_id, proposed_types) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (kind, g.user["id"], company_name, website, ",".join(segments), company_size, founded_year,
+         hq_location, contact_name, contact_email, contact_phone, notes, thread["id"], ",".join(types)),
     )
-    log_activity(g.user["id"], f"suggested a vendor ({company_name})")
+    log_activity(g.user["id"], f"suggested a company ({company_name})")
     return thread
 
 
@@ -5938,6 +6036,10 @@ def suggest_vendor():
         contact_email = request.form.get("contact_email", "").strip()
         contact_phone = request.form.get("contact_phone", "").strip()
         notes = request.form.get("notes", "").strip()
+        types = _parse_company_types(request.form.getlist("company_types"))
+        if not types:
+            flash("Choose at least one company type.", "error")
+            return redirect(url_for("suggest_vendor", company_name=company_name))
 
         admin = get_admin_user()
         if not admin:
@@ -5946,7 +6048,7 @@ def suggest_vendor():
 
         thread = submit_vendor_referral(
             admin, company_name, website, segments, company_size, founded_year, hq_location,
-            contact_name, contact_email, contact_phone, notes)
+            contact_name, contact_email, contact_phone, notes, types=types)
         flash(
             f"Thanks! {company_name} is now pending BuyersForce review & approval -- "
             f"nothing goes live until an admin signs off, and you'll hear back right here.",
@@ -9519,6 +9621,9 @@ def _save_vendor_fields_from_form(vendor, form, files):
     company_name = form.get("company_name", "").strip()
     if not company_name:
         return "Company name is required."
+    types = _parse_company_types(form.getlist("company_types"))
+    if form.get("company_types_shown") and not types:
+        return "Choose at least one company type."
     # Initials are auto-derived from the company name (not directly
     # editable), same formula every other vendor row uses
     # (_derive_vendor_accent_initials).
@@ -9553,6 +9658,9 @@ def _save_vendor_fields_from_form(vendor, form, files):
             return "Please enter the stock ticker symbol for a publicly traded company."
     else:
         stock_ticker = None
+
+    if types:
+        _set_company_types(vendor["id"], types)
 
     dbm.execute(
         # accent is deliberately left out of this UPDATE so a save never
@@ -9953,6 +10061,8 @@ def seller_all_vendors():
     ]
     sql = "SELECT * FROM vendors WHERE 1=1 AND status = 'active'"
     args = []
+    selected_types = _parse_company_types(request.args.getlist("company_type"))
+    sql += _company_types_condition(selected_types)
     if technology_categories:
         placeholders = ",".join(["?"] * len(technology_categories))
         sql += (
@@ -10011,6 +10121,7 @@ def seller_all_vendors():
         })
     return render_template(
         "seller/all_vendors.html",
+        selected_types=selected_types,
         vendors=vendor_data,
         all_segments=known_segments,
         selected_segments=segments,
@@ -10073,6 +10184,10 @@ def seller_suggest_vendor():
         contact_email = request.form.get("contact_email", "").strip()
         contact_phone = request.form.get("contact_phone", "").strip()
         notes = request.form.get("notes", "").strip()
+        types = _parse_company_types(request.form.getlist("company_types"))
+        if not types:
+            flash("Choose at least one company type.", "error")
+            return redirect(url_for("seller_suggest_vendor", company_name=company_name))
 
         admin = get_admin_user()
         if not admin:
@@ -10083,7 +10198,8 @@ def seller_suggest_vendor():
         ensure_contact(g.user["id"], contact_user_id=admin["id"])
         ensure_contact(admin["id"], contact_user_id=g.user["id"])
 
-        summary_lines = [f"New vendor suggestion: {company_name} ({website})"]
+        summary_lines = [f"New vendor suggestion: {company_name} ({website})",
+                         f"Type: {', '.join(label for key, label in COMPANY_TYPES if key in types)}"]
         if segments:
             summary_lines.append(f"Segments: {', '.join(segments)}")
         if company_size:
@@ -10108,10 +10224,10 @@ def seller_suggest_vendor():
         dbm.execute(
             "INSERT INTO vendor_requests (kind, requested_by_user_id, company_name, website, "
             "proposed_segments, company_size, founded_year, hq_location, contact_name, "
-            "contact_email, contact_phone, notes, thread_id) "
-            "VALUES ('seller_referral', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "contact_email, contact_phone, notes, thread_id, proposed_types) "
+            "VALUES ('seller_referral', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (g.user["id"], company_name, website, ",".join(segments), company_size, founded_year,
-             hq_location, contact_name, contact_email, contact_phone, notes, thread["id"]),
+             hq_location, contact_name, contact_email, contact_phone, notes, thread["id"], ",".join(types)),
         )
         log_activity(g.user["id"], f"suggested a vendor ({company_name})")
         flash("Thank you! You'll be contacted by a BuyersForce admin shortly.", "success")

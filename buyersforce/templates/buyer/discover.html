@@ -15,7 +15,7 @@
   <div class="card" style="max-width:280px; padding:14px 16px;">
     <strong style="font-size:13.5px;">Don't see a company here?</strong>
     <div class="hint" style="margin-top:6px; line-height:1.5;">
-      <a href="{{ url_for('suggest_vendor') }}" class="action-link">Suggest a vendor →</a>
+      <a href="{{ url_for('suggest_vendor') }}" class="action-link">Suggest a company →</a>
     </div>
   </div>
 </div>
@@ -41,6 +41,7 @@
   <button class="btn btn-secondary" type="submit">Search</button>
 </form>
 
+{% include "_company_type_filter.html" %}
 <details class="segment-filter" {{ 'open' if selected_technology_categories }}>
   <summary>Filter by technology category{% if selected_technology_categories %} ({{ selected_technology_categories|length }} selected){% endif %}</summary>
   <div class="segment-grid">
@@ -54,7 +55,7 @@
   </div>
   <div class="filter-actions">
     <button class="btn btn-primary btn-sm" type="submit" form="discover-form">Apply filters</button>
-    {% if selected_technology_categories or selected_segments or company_size or q or letter or mine %}
+    {% if selected_types or selected_technology_categories or selected_segments or company_size or q or letter or mine %}
     <a class="btn btn-secondary btn-sm" href="{{ url_for('buyer_discover') }}">Clear all</a>
     {% endif %}
   </div>
@@ -73,7 +74,7 @@
   </div>
   <div class="filter-actions">
     <button class="btn btn-primary btn-sm" type="submit" form="discover-form">Apply filters</button>
-    {% if selected_technology_categories or selected_segments or company_size or q or letter or mine %}
+    {% if selected_types or selected_technology_categories or selected_segments or company_size or q or letter or mine %}
     <a class="btn btn-secondary btn-sm" href="{{ url_for('buyer_discover') }}">Clear all</a>
     {% endif %}
   </div>
@@ -118,6 +119,7 @@
         </div>
         {% if v.status %}<span class="badge {{ 'badge-good' if v.status in ['shortlisted','selected'] else ('badge-brand' if v.status == 'evaluating' else 'badge-neutral') }}" style="margin-left:auto;">{{ v.status|capitalize }}</span>{% endif %}
       </div>
+      {% include "_company_type_tags.html" %}
       <p class="tagline">{{ v.description or v.tagline }}</p>
       <div>
         {% for s in v.segments[:3] %}<span class="tag">{{ s }}</span>{% endfor %}

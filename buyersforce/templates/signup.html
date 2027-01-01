@@ -45,6 +45,22 @@
         </div>
       </div>
 
+      <div id="sellerTypes" {% if form_data.role != 'seller' %}hidden{% endif %}>
+        {% set selected_types_field = form_data.company_types or [] %}
+        {% include "_company_types_field.html" %}
+      </div>
+      <script>
+        (function () {
+          var box = document.getElementById("sellerTypes");
+          function sync() {
+            var picked = document.querySelector('input[name="role"]:checked');
+            box.hidden = !picked || picked.value !== "seller";
+          }
+          document.querySelectorAll('input[name="role"]').forEach(function (r) { r.addEventListener("change", sync); });
+          sync();
+        })();
+      </script>
+
       <div class="form-row">
         <div class="field">
           <label for="email">Work email <span class="required-asterisk">*</span></label>

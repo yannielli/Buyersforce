@@ -20,6 +20,10 @@
         <label for="name">Your name</label>
         <input type="text" id="name" name="name" value="{{ invite.name }}" placeholder="Full name" required>
       </div>
+      {% if invite.role == 'seller' %}
+        {% set types_company, types_user, types_stored = invite.company, none, '' %}
+        {% include "_seller_types.html" %}
+      {% endif %}
       {% endif %}
       <div class="field">
         <label for="password">Password</label>

@@ -1466,3 +1466,15 @@ Known rough edges worth remembering, not yet fixed:
   loaded once by migrate.py. Conversations, meetings, shortlist, evaluations
   and ratings use only the four made-up sample vendors, so nothing lands on a
   real vendor. Clear it before go-live along with the CyberStar sample data.
+- **Company types (2027-01-01)**: a listing is OEM/Vendor, Channel
+  Partner/Reseller and/or Alliance Partner/Consultant (`vendors.is_oem`,
+  `is_channel`, `is_alliance`; `COMPANY_TYPES`). Every way of adding or
+  requesting a company asks for the type; Discover and All Vendors filter on
+  it. Buyers say "reseller"/"consultant" where sellers say channel/alliance,
+  so partner tabs show both. Adding an unlisted partner on Manage or My
+  Network requires requesting it first (`_request_listing.html`), as vendors
+  do; seller customers don't.
+- **Seller company type on account pages (2027-01-01)**: signup, invite,
+  first-login and Account ask sellers for it (`_seller_types.html`); buyers
+  never see it. It reaches the listing only for its company admin or a blank,
+  unclaimed listing (`save_seller_types`); other sellers see it read-only.

@@ -82,6 +82,11 @@
   </div>
 </div>
 
+{% if user.role == 'seller' %}
+  {% set types_company, types_user, types_stored = user.company, user.id, user.company_types %}
+  {% include "_seller_types.html" %}
+{% endif %}
+
 <div class="card" style="background:var(--warning-tint); border-color:var(--warning-border); margin-bottom:18px; padding:12px 16px;">
   <p style="font-size:13px; margin:0;">
     <strong>Changing companies?</strong> Your own shortlist and evaluations stay with you, but

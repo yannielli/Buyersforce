@@ -638,6 +638,9 @@ def register(app, core):
             if not name:
                 flash("Enter the company's name.", "error")
                 return redirect(url_for("buyer_manage", tab=tab, add=1))
+            if not listed_or_requested(name):
+                flash(f"{name} isn't on BuyersForce yet. Click \"Request they be added\", then save.", "error")
+                return redirect(url_for("buyer_manage", tab=tab, add=1))
             vendor = directory_vendor(name)
             values = {"kind": kind, "vendor_id": vendor["id"] if vendor else None,
                       "vendor_name": vendor["company_name"] if vendor else name,
@@ -660,10 +663,8 @@ def register(app, core):
                 return redirect(url_for("buyer_manage", add=1))
             vendor = directory_vendor(name)
             # the form holds Save until this is done; this is the backstop
-            if not vendor and not dbm.query(
-                    "SELECT 1 FROM vendor_requests WHERE requested_by_user_id=? "
-                    "AND LOWER(TRIM(company_name))=LOWER(?)", (g.user["id"], name), one=True):
-                flash(f"{name} isn't on BuyersForce yet. Click \"Request vendor be added\", then save.", "error")
+            if not listed_or_requested(name):
+                flash(f"{name} isn't on BuyersForce yet. Click \"Request they be added\", then save.", "error")
                 return redirect(url_for("buyer_manage", add=1, vendor=name))
             record_id = dbm.execute(
                 "INSERT INTO vendor_records (owner_user_id, vendor_id, vendor_name, product, "
@@ -702,13 +703,10 @@ def register(app, core):
             show_add=bool(request.args.get("add")),
         )
 
-    @app.route("/app/buyer/manage/request-vendor", methods=("POST",))
-    @core.role_required("buyer")
-    def buyer_manage_request_vendor():
-        """"Request vendor be added", sent from the add-vendor form without leaving it."""
-        name, website = field("company_name", 120), field("website", 300)
+    def request_listing(name, website, page, kind):
+        """Ask the admin to list a company, sent from an add form."""
         if not name:
-            return {"ok": False, "message": "Type the vendor's name first."}
+            return {"ok": False, "message": "Type the company's name first."}
         if directory_vendor(name):
             return {"ok": True, "message": f"{name} is already on BuyersForce."}
         if website and "://" not in website:
@@ -719,9 +717,28 @@ def register(app, core):
         admin = core.get_admin_user()
         if not admin:
             return {"ok": False, "message": "Requests aren't set up yet."}
-        core.submit_vendor_referral(admin, name, website,
-                                    notes="Sent while adding this vendor on the Manage page.")
+        types = core._parse_company_types([field("company_type", 20)]) or ["oem"]
+        core.submit_vendor_referral(admin, name, website, types=types, kind=kind,
+                                    notes=f"Sent while adding this company on the {page} page.")
         return {"ok": True, "message": f"Request sent for {name}. Keep filling in the form and save."}
+
+    def listed_or_requested(name):
+        return bool(directory_vendor(name) or dbm.query(
+            "SELECT 1 FROM vendor_requests WHERE requested_by_user_id=? "
+            "AND LOWER(TRIM(company_name))=LOWER(?)", (g.user["id"], name), one=True))
+
+    @app.route("/app/seller/customers/request-company", methods=("POST",))
+    @core.role_required("seller")
+    def seller_network_request():
+        return request_listing(field("company_name", 120), field("website", 300),
+                               "My Network", "seller_referral")
+
+    @app.route("/app/buyer/manage/request-vendor", methods=("POST",))
+    @core.role_required("buyer")
+    def buyer_manage_request_vendor():
+        """"Request they be added", sent from a Manage add form without leaving it."""
+        return request_listing(field("company_name", 120), field("website", 300),
+                               "Manage", "buyer_referral")
 
     @app.route("/app/buyer/manage/<int:item_id>", methods=("GET", "POST"))
     @core.role_required("buyer")
@@ -934,6 +951,8 @@ def register(app, core):
             term = None
             if not error and kind == "customer" and (field("start_date") or field("end_date") or field("price")):
                 term, error = form_term()
+            if not error and values["kind"] != "customer" and not listed_or_requested(values["company_name"]):
+                error = f"{values['company_name']} isn't on BuyersForce yet. Click \"Request they be added\", then save."
             if error:
                 flash(error, "error")
                 return redirect(url_for("seller_customers", tab=tab, add=1))
@@ -995,6 +1014,11 @@ def register(app, core):
         context["partners"] = [p for p in context["partners"] if p["id"] != item_id]
         return render_template(
             "seller/customer.html", record=item, tab=tab_for(item["kind"]), tabs=ACCOUNT_TABS,
+            in_directory=bool(directory_vendor(item["company_name"])),
+            requested=dbm.query(
+                "SELECT status FROM vendor_requests WHERE requested_by_user_id=? "
+                "AND LOWER(TRIM(company_name))=LOWER(TRIM(?)) ORDER BY id DESC LIMIT 1",
+                (g.user["id"], item["company_name"]), one=True),
             hidden_partner=bool(item["partner_id"])
             and item["partner_id"] not in {p["id"] for p in context["partners"]},
             their_customers=[c for c in accounts("customer") if c["partner_id"] == item_id],

@@ -10,7 +10,7 @@
   <div class="card" style="max-width:280px; padding:14px 16px;">
     <strong style="font-size:13.5px;">Don't see a company here?</strong>
     <div class="hint" style="margin-top:6px; line-height:1.5;">
-      <a href="{{ url_for('seller_suggest_vendor') }}" class="action-link">Suggest a vendor →</a><br>
+      <a href="{{ url_for('seller_suggest_vendor') }}" class="action-link">Suggest a company →</a><br>
       <a href="{{ url_for('vendor_signup') }}" class="action-link">Are you the missing vendor? Get listed →</a>
     </div>
   </div>
@@ -33,6 +33,7 @@
   <button class="btn btn-secondary" type="submit">Search</button>
 </form>
 
+{% include "_company_type_filter.html" %}
 <details class="segment-filter" {{ 'open' if selected_technology_categories }}>
   <summary>Filter by technology category{% if selected_technology_categories %} ({{ selected_technology_categories|length }} selected){% endif %}</summary>
   <div class="segment-grid">
@@ -46,7 +47,7 @@
   </div>
   <div class="filter-actions">
     <button class="btn btn-primary btn-sm" type="submit" form="discover-form">Apply filters</button>
-    {% if selected_technology_categories or selected_segments or company_size or q or letter %}
+    {% if selected_types or selected_technology_categories or selected_segments or company_size or q or letter %}
     <a class="btn btn-secondary btn-sm" href="{{ url_for('seller_all_vendors') }}">Clear all</a>
     {% endif %}
   </div>
@@ -65,7 +66,7 @@
   </div>
   <div class="filter-actions">
     <button class="btn btn-primary btn-sm" type="submit" form="discover-form">Apply filters</button>
-    {% if selected_technology_categories or selected_segments or company_size or q or letter %}
+    {% if selected_types or selected_technology_categories or selected_segments or company_size or q or letter %}
     <a class="btn btn-secondary btn-sm" href="{{ url_for('seller_all_vendors') }}">Clear all</a>
     {% endif %}
   </div>
@@ -91,7 +92,8 @@
         <span class="cat">{{ v.category }}{% if v.company_size %} · {{ v.company_size }} employees{% endif %}</span>
       </div>
     </div>
-    <p class="tagline">{{ v.description or v.tagline }}</p>
+    {% include "_company_type_tags.html" %}
+      <p class="tagline">{{ v.description or v.tagline }}</p>
     <div>
       {% for s in v.segments[:3] %}<span class="tag">{{ s }}</span>{% endfor %}
       {% if v.segments|length > 3 %}<span class="tag">+{{ v.segments|length - 3 }} more</span>{% endif %}

@@ -142,6 +142,8 @@
         });
       </script>
 
+      {% set selected_types_field = vendor_types(vendor) %}
+      {% include "_company_types_field.html" %}
       {% set picklist_label = "Technology Category" %}
       {% set picklist_hint = "Select every category this product fits -- the first thing buyers search by." %}
       {% set picklist_field_name = "technology_categories" %}

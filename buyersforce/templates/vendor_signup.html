@@ -34,6 +34,8 @@
       <div class="field"><label>Description</label>
         <textarea name="description" placeholder="What does your product do, and for whom?">{{ form_data.description or '' }}</textarea></div>
 
+      {% set selected_types_field = form_data.company_types or [] %}
+      {% include "_company_types_field.html" %}
       {% set picklist_label = "Technology Category" %}
       {% set picklist_hint = "Select every category your product fits — this is the first thing buyers search by." %}
       {% set picklist_field_name = "technology_categories" %}
