@@ -95,6 +95,7 @@
       <div>
         <h3>{{ v.company_name }}</h3>
         <span class="cat">{{ v.category }}{% if v.company_size %} · {{ v.company_size }} employees{% endif %}</span>
+        {% include "_company_type_tags.html" %}
       </div>
     </div>
     <p class="tagline">{{ v.description or v.tagline }}</p>

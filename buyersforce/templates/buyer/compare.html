@@ -26,7 +26,7 @@
   </tr>
   <tr>
     <td>Category</td>
-    {% for v in vendors %}<td>{{ v.category }}</td>{% endfor %}
+    {% for v in vendors %}<td>{{ v.category }}{% include "_company_type_tags.html" %}</td>{% endfor %}
   </tr>
   <tr>
     <td>BF rating — evaluation</td>
