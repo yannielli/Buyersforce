@@ -1462,7 +1462,7 @@ Known rough edges worth remembering, not yet fixed:
   (no terms); anything counting "current vendors" or renewals must keep
   `kind='vendor'`. A vendor can name the partner it's bought through
   (`partner_id`). Private like vendors; sellers never see it.
-- **Sample data for Kj's test buyer (Kevin Jacovino)**: `sample_buyer.py`,
+- **Sample data for Kj's test buyer (Kevin Jacavino)**: `sample_buyer.py`,
   loaded once by migrate.py. Conversations, meetings, shortlist, evaluations
   and ratings use only the four made-up sample vendors, so nothing lands on a
   real vendor. Clear it before go-live along with the CyberStar sample data.

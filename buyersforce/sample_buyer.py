@@ -1,4 +1,4 @@
-"""Made-up data for Kj's test buyer (Kevin Jacovino), so every buyer page has
+"""Made-up data for Kj's test buyer (Kevin Jacavino), so every buyer page has
 something to show. Loaded once by migrate.py (guarded by _data_patches).
 
 Conversations, meetings, shortlist, evaluations and ratings use only the four
@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta
 
 from sample_messages import NEVER_ALERT, PEOPLE, _attachment
 
-PATCH_NAME = "sample_buyer_jacovino_2027_01_01"
+PATCH_NAME = "sample_buyer_jacavino_2027_01_01"
 
 # sample seller (see sample_messages.PEOPLE) -> their made-up company
 VENDORS = {"sam": "Aegis Shield", "jen": "Ironclad Identity",
@@ -121,11 +121,11 @@ def load(cur):
         return
     cur.execute(
         "SELECT id, name, company FROM users WHERE role = 'buyer' AND account_status = 'active' "
-        "AND LOWER(name) LIKE %s ORDER BY id", ("%jacovino%",))
+        "AND LOWER(name) LIKE %s ORDER BY id", ("%jacavino%",))
     found = cur.fetchall()
     pick = [r for r in found if r[1].lower().startswith("kev")] or found
     if len(pick) != 1:
-        print("[sample_buyer] no single active buyer named Jacovino; nothing loaded", flush=True)
+        print("[sample_buyer] no single active buyer named Jacavino; nothing loaded", flush=True)
         return  # try again next deploy
     buyer, name, company = pick[0]
     cur.execute("BEGIN")
