@@ -128,6 +128,7 @@ def run_migrations():
             _add_buyer_partners_2027_01_01(cur)
             _load_sample_buyer_2027_01_01(cur)
             _add_company_types_2027_01_01(cur)
+            _load_reseller_listings_2027_01_01(cur)
             cur.execute("ALTER TABLE calendar_attendees ADD COLUMN IF NOT EXISTS token TEXT")
             cur.execute(
                 """CREATE TABLE IF NOT EXISTS calendar_feeds (
@@ -2814,6 +2815,21 @@ def _add_company_types_2027_01_01(cur):
         cur.execute(f"ALTER TABLE vendors ADD COLUMN IF NOT EXISTS {column} INTEGER NOT NULL DEFAULT {default}")
     cur.execute("ALTER TABLE vendor_requests ADD COLUMN IF NOT EXISTS proposed_types TEXT NOT NULL DEFAULT 'oem'")
     cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS company_types TEXT NOT NULL DEFAULT ''")
+
+
+def _load_reseller_listings_2027_01_01(cur):
+    """Once only, so a listing Kj later edits or removes stays that way."""
+    import reseller_listings
+
+    patch_name = "reseller_listings_2027_01_01"
+    cur.execute("CREATE TABLE IF NOT EXISTS _data_patches (name TEXT PRIMARY KEY, applied_at TEXT)")
+    cur.execute("SELECT 1 FROM _data_patches WHERE name = %s", (patch_name,))
+    if cur.fetchone():
+        return
+    reseller_listings.load(cur)
+    cur.execute(
+        "INSERT INTO _data_patches (name, applied_at) VALUES (%s, to_char(now(), 'YYYY-MM-DD HH24:MI:SS'))",
+        (patch_name,))
 
 
 def _load_sample_buyer_2027_01_01(cur):

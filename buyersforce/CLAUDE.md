@@ -1478,3 +1478,6 @@ Known rough edges worth remembering, not yet fixed:
   first-login and Account ask sellers for it (`_seller_types.html`); buyers
   never see it. It reaches the listing only for its company admin or a blank,
   unclaimed listing (`save_seller_types`); other sellers see it read-only.
+- **Reseller listings (2027-01-01)**: `reseller_listings.py`, Kj's 18, loaded
+  once by migrate.py as Channel Partner / Reseller only, from public web
+  sources. Edits after that happen on the admin Vendors page, not in the file.
