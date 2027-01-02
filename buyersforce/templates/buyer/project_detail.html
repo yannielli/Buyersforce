@@ -635,6 +635,26 @@
 
   <div class="eval-panel" data-panel="compare">
   <div class="section-title"><h2>Vendor comparison</h2></div>
+  {% if template and vendors %}
+  {# your own totals beside the whole team's; no one else's scores #}
+  <div class="card eval-score-summary" style="margin-bottom:16px;">
+    <div class="scorecard-scroll">
+      <table class="scorecard-table">
+        <thead><tr><th class="scorecard-criterion-head">Total scores, out of {{ template.scale_max }}</th>{% for v in vendors %}<th>{{ v.company_name }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          <tr class="eval-my-total">
+            <td class="scorecard-criterion-cell">Your weighted score</td>
+            {% for v in vendors %}<td class="scorecard-score-cell">{{ v.my_overall if v.my_overall is not none else '—' }}</td>{% endfor %}
+          </tr>
+          <tr class="eval-my-total">
+            <td class="scorecard-criterion-cell">Team average</td>
+            {% for v in vendors %}<td class="scorecard-score-cell">{{ v.overall if v.overall is not none else '—' }}</td>{% endfor %}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
   <div class="vendor-columns-grid">
     {% for v in vendors %}
     <div>
