@@ -5,15 +5,16 @@
   <div>
     <span class="eyebrow">{{ template.name if template else 'No scorecard yet' }}</span>
     <h1>{{ project_name }}</h1>
-    <p class="lede">Collaborative scorecard — every reviewer with access scores all {{ vendors|length }} vendor{{ 's' if vendors|length != 1 }} independently.</p>
-    {% if my_role != 'owner' %}
+    <p class="lede">Team scorecard — everyone fills out their own, and only the Project Leader sees them all.</p>
+    {% if is_leader %}
+    <p class="hint" style="margin-top:4px;">You are the <strong>Project Leader</strong>.</p>
+    {% else %}
     <p class="hint" style="margin-top:4px;">
-      {% if owner %}Owned by {{ owner.name }} ({{ owner.email }}) ·{% endif %}
-      You have <strong>{{ my_role }}</strong> access on this evaluation
-      {% if my_role == 'commenter' %}— you can leave comments but can't change scores{% elif my_role == 'viewer' %}— read-only{% endif %}.
+      Project Leader: <strong>{{ owner_name }}</strong>{% if owner %} ({{ owner.email }}){% endif %}.
+      {% if my_role == 'commenter' %}You can leave notes but not scores.{% elif my_role == 'viewer' %}You have read-only access.{% else %}Your scores and notes are private to you and the Project Leader.{% endif %}
     </p>
     {% endif %}
-    {% if can_edit %}
+    {% if is_leader %}
     <details id="edit-project-details" style="margin-top:8px;" {{ 'open' if not template }}>
       <summary class="hint action-link" style="display:inline-block;">Rename or change scorecard &rarr;</summary>
       <form method="post" action="{{ url_for('buyer_project_update_meta', project_id=project.id) }}" style="margin-top:12px; max-width:420px;">
@@ -85,7 +86,7 @@
       </form>
     </details>
     {% endif %}
-    {% if template %}
+    {% if template and is_leader %}
     <div style="margin-top:12px;"><a href="{{ url_for('buyer_evaluation_edit', template_id=template.id) }}" class="btn btn-secondary btn-sm">Manage criteria</a></div>
     {% endif %}
   </div>
@@ -132,7 +133,7 @@
       <div style="display:flex; gap:8px;">
         <select name="action" id="vendor-action-select" style="flex:1;">
           <option value="add">Add to this evaluation</option>
-          <option value="remove">Remove from this evaluation</option>
+          {% if is_leader %}<option value="remove">Remove from this evaluation</option>{% endif %}
         </select>
         <button class="btn btn-secondary" type="submit">Go</button>
       </div>
@@ -242,7 +243,7 @@
     <details id="team-access-details">
       <summary class="action-link" style="display:inline-block; font-size:14px; font-weight:600; cursor:pointer;">Team access{% if collaborators %} ({{ collaborators|length }}){% endif %} &rarr;</summary>
       <div style="margin-top:14px;">
-        <p class="hint">This evaluation is private to you and whoever you add below. Editors can score, add vendors, and close/reopen just like you; commenters can leave feedback but not change scores; viewers are read-only.</p>
+        <p class="hint">This evaluation is private to you and whoever you add below. Team members fill out their own scorecard; commenters leave notes but no scores; viewers are read-only. Only you see everyone's scorecards, and only you can close the evaluation.</p>
 
         {% if collaborators %}
         <table class="scorecard-table" style="margin-top:14px; width:100%;">
@@ -397,19 +398,105 @@
       {% endif %}
       {% endif %}
     </div>
-    {% if can_edit %}
-    <form method="post" action="{{ url_for('buyer_project_reopen', project_id=project.id) }}">
-      <button class="btn btn-secondary" type="submit">Reopen evaluation</button>
-    </form>
+    {% if is_leader %}
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <a class="btn btn-secondary btn-sm" data-no-loading href="{{ url_for('eval_download_record', project_id=project.id, export_format='pdf') }}">Summary PDF</a>
+      <a class="btn btn-secondary btn-sm" data-no-loading href="{{ url_for('eval_download_record', project_id=project.id, export_format='xlsx') }}">Summary spreadsheet</a>
+      <form method="post" action="{{ url_for('buyer_project_reopen', project_id=project.id) }}">
+        <button class="btn btn-secondary btn-sm" type="submit">Reopen evaluation</button>
+      </form>
+    </div>
     {% endif %}
   </div>
+  {% if is_leader and project.leader_summary %}
+  <h3 style="font-size:14px; margin-top:16px;">Your final summary</h3>
+  <p style="white-space:pre-wrap;">{{ project.leader_summary }}</p>
+  {% endif %}
 </div>
 {% endif %}
 
-<form method="post">
+{% if notices %}
+<div class="card" id="notify-vendors" style="margin-bottom:24px;">
+  <h3 style="font-size:15px;">Notify vendors (optional)</h3>
+  <p class="hint">Tick only the vendors you want to tell now. The message goes through BuyersForce Messages under your name, and you can come back and send others later. Vendors never see scores or notes.</p>
+  <form method="post" action="{{ url_for('eval_notify_vendors', project_id=project.id) }}" style="margin-top:12px;">
+    {% for n in notices %}
+    <div class="eval-notice">
+      <label>
+        <input type="checkbox" name="notify" value="{{ n.evaluation_id }}" {{ 'disabled' if not n.reachable }}>
+        <strong>{{ n.company_name }}</strong>
+        <span class="badge {{ 'badge-good' if n.won else 'badge-neutral' }}">{{ 'Selected' if n.won else 'Not selected' }}</span>
+        {% if n.notified_at %}<span class="hint">Told &ldquo;{{ n.notified_as }}&rdquo; on {{ n.notified_at|fmt_date }}</span>{% endif %}
+      </label>
+      {% if n.reachable %}
+      <textarea name="message_{{ n.evaluation_id }}" rows="3" maxlength="4000" aria-label="Message to {{ n.company_name }}">{{ n.text }}</textarea>
+      {% else %}
+      <p class="hint">Nobody at {{ n.company_name }} is on BuyersForce yet, so they can't be sent a message here.</p>
+      {% endif %}
+    </div>
+    {% endfor %}
+    <button class="btn btn-primary" type="submit" data-confirm="Send the ticked messages now? They can't be unsent.">Send notifications</button>
+  </form>
+</div>
+{% endif %}
+
+{% if is_leader %}
+<div class="card" id="team-progress" style="margin-bottom:24px;">
+  <h3 style="font-size:15px;">Team progress</h3>
+  {% if team|length == 1 %}
+  <p class="hint">It's just you so far. Add coworkers under Evaluation settings &rarr; Team access.</p>
+  {% else %}
+  <p class="hint">{{ team|selectattr('status', 'equalto', 'Done')|list|length }} of {{ team|selectattr('total')|rejectattr('role', 'in', ['viewer', 'commenter'])|list|length }} scorecards done. Only you can see this. Open a name to read their scorecard.</p>
+  {% endif %}
+  {% if not is_closed %}
+  <button type="button" class="btn btn-secondary btn-sm" id="open-team-access" style="margin:8px 0;">Invite team members</button>
+  {% endif %}
+  {% for p in team %}
+  <details class="eval-member">
+    <summary>
+      <span class="eval-member-name">{{ p.name }}{% if p.role == 'owner' %} (you){% elif p.role == 'removed' %} (no longer on the team){% endif %}</span>
+      <span class="badge badge-{{ p.tone }}">{{ p.status }}</span>
+      {% if p.total and p.role in ['owner', 'editor', 'removed'] %}<span class="hint">{{ p.scored }} scored{% if p.skipped %}, {{ p.skipped }} skipped{% endif %} of {{ p.total }}</span>{% endif %}
+    </summary>
+    <div class="scorecard-scroll">
+      <table class="scorecard-table">
+        <thead><tr><th class="scorecard-criterion-head">Success criteria</th>{% for v in vendors %}<th>{{ v.company_name }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for c in criteria %}
+          <tr>
+            <td class="scorecard-criterion-cell">{{ c.label }}</td>
+            {% for v in vendors %}
+            {% set s = p.scores.get((v.evaluation_id, c.id)) %}
+            <td class="scorecard-score-cell">
+              {% if s and s.score is not none %}<strong>{{ s.score }}</strong>{% elif s and s.skipped %}<span class="hint">Skipped</span>{% else %}<span class="hint">&mdash;</span>{% endif %}
+              {% if s and s.comment %}<div class="hint">{{ s.comment }}</div>{% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+          <tr>
+            <td class="scorecard-criterion-cell">Their pick</td>
+            {% for v in vendors %}
+            {% set pick = p.picks.get(v.evaluation_id) %}
+            <td class="scorecard-score-cell">
+              {% if pick and pick.pick_rank %}<strong>{{ pick.pick_rank|fmt_ordinal }} choice</strong>{% else %}<span class="hint">&mdash;</span>{% endif %}
+              {% if pick and pick.note %}<div class="hint">{{ pick.note }}</div>{% endif %}
+            </td>
+            {% endfor %}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {% endfor %}
+</div>
+{% endif %}
+
+<form method="post" id="scorecard-form">
   {% if template %}
   <div class="card" style="margin-bottom:24px;">
     <h3 style="font-size:15px;">Your scores</h3>
+    {% if can_edit and not is_closed %}<p class="hint">Only testing some of these? Mark the rest &ldquo;Skip&rdquo; so the Project Leader knows you left them out on purpose.</p>{% endif %}
     <div class="scorecard-scroll">
       <table class="scorecard-table">
         <thead>
@@ -434,6 +521,7 @@
             <td class="scorecard-criterion-cell">
               <div class="criterion-label">{{ c.label }}</div>
               <div class="criterion-weight">Weight {{ c.weight }}%</div>
+              {% if can_edit and not is_closed %}<button type="button" class="eval-skip-row">Skip this row</button>{% endif %}
             </td>
             {% for v in vendors %}
             {% set cell = v.cells[c.id] %}
@@ -445,8 +533,13 @@
                   {{ n }}
                 </label>
                 {% endfor %}
+                {% set skipped = cell.my_score and cell.my_score.skipped and cell.my_score.score is none %}
+                <label class="score-dot score-skip {{ 'selected' if skipped }}">
+                  <input type="radio" name="score_{{ v.evaluation_id }}_{{ c.id }}" value="skip" {{ 'checked' if skipped }} {{ 'disabled' if is_closed or not can_edit }}>
+                  Skip
+                </label>
               </div>
-              {% if cell.avg %}<div class="hint" style="margin-top:4px;">team avg {{ cell.avg }}</div>{% endif %}
+              {% if is_leader and cell.team_avg is not none %}<div class="hint" style="margin-top:4px;">team avg {{ cell.team_avg }}</div>{% endif %}
               <input type="text" name="comment_{{ v.evaluation_id }}_{{ c.id }}" placeholder="Note on {{ c.label|lower }}…"
                      value="{{ cell.my_score.comment if cell.my_score else '' }}"
                      class="scorecard-comment-input" {{ 'disabled' if is_closed or not can_comment }}>
@@ -479,7 +572,7 @@
       <div class="card {{ 'rank-first' if v.score_rank == 1 else ('rank-second' if v.score_rank == 2 else '') }}">
         <div class="rank-tag">{% if v.score_rank %}{{ v.score_rank|fmt_ordinal }} highest weighted score{% else %}&nbsp;{% endif %}</div>
         <div class="overall-score" style="padding:0;">
-          <div class="stat-label">{{ v.company_name }}{% if template %} — weighted overall{% endif %}</div>
+          <div class="stat-label">{{ v.company_name }}{% if template %} — {% if not is_leader %}your weighted overall{% elif v.adjusted %}final weighted overall{% else %}team weighted overall{% endif %}{% endif %}</div>
           {% if v.website %}
           <p class="hint" style="margin:4px 0 10px;">
             <a href="{{ v.website }}" target="_blank" rel="noopener">{{ v.website }}</a> ↗<br>
@@ -489,29 +582,12 @@
           {% if v.overall %}
           <div class="big-number">{{ v.overall }}<span class="of5"> / {{ template.scale_max }}</span></div>
           {% elif template %}
-          <div class="hint">No scores submitted yet</div>
+          <div class="hint">{{ 'No scores submitted yet' if is_leader else "You haven't scored this one yet" }}</div>
           {% else %}
           <div class="hint">No scorecard chosen yet</div>
           {% endif %}
         </div>
 
-        {% if v.reviewer_rows %}
-        <div style="margin-top:18px; padding-top:14px; border-top:1px solid var(--gridline);">
-          <details id="reviewer-breakdown-{{ v.evaluation_id }}">
-            <summary class="action-link" style="display:inline-block; font-size:14px; font-weight:600; cursor:pointer;">Score by reviewer ({{ v.reviewer_rows|length }}) &rarr;</summary>
-            <div class="bar-chart" style="margin-top:12px;">
-              {% set colors = ['var(--series-1)','var(--series-2)','var(--series-3)','var(--series-4)','var(--series-5)'] %}
-              {% for r in v.reviewer_rows %}
-              <div class="bar-row">
-                <span class="bar-label">{{ r.name }}</span>
-                <div class="bar-track"><div class="bar-fill" style="width:{{ (r.avg / template.scale_max * 100)|round(1) }}%; background:{{ colors[loop.index0 % 5] }};"></div></div>
-                <span class="bar-value">{{ r.avg }}</span>
-              </div>
-              {% endfor %}
-            </div>
-          </details>
-        </div>
-        {% endif %}
       </div>
 
       <div class="card {{ 'rank-first' if v.gartner_rank == 1 else ('rank-second' if v.gartner_rank == 2 else '') }}" style="margin-top:16px;">
@@ -533,7 +609,7 @@
       <div class="card {{ 'rank-first' if v.manual_rank == 1 else ('rank-second' if v.manual_rank == 2 else '') }}" style="margin-top:16px;">
         <div class="rank-tag">{% if v.manual_rank %}{{ v.manual_rank|fmt_ordinal }} choice{% else %}&nbsp;{% endif %}</div>
         <h3 style="font-size:14px;">Your pick</h3>
-        <p class="hint" style="margin:0 0 8px;">A subjective ranking, separate from the weighted score above &mdash; change it any time.</p>
+        <p class="hint" style="margin:0 0 8px;">Your own ranking, separate from the score above. Only you and the Project Leader see it.</p>
         <div class="vendor-rank-box" data-evaluation-id="{{ v.evaluation_id }}">
           <select class="vendor-rank-select" {{ 'disabled' if is_closed or not can_edit }}>
             <option value="">No preference</option>
@@ -549,15 +625,68 @@
   </div>
 </form>
 
-{% if not is_closed and can_edit %}
+{% if is_leader and template %}
+<div class="card" id="final-scores" style="margin-top:24px;">
+  <h3 style="font-size:15px;">Final scores</h3>
+  <p class="hint">Each box starts as the team average (shown in grey). Type a number to set your own; clear it to go back to the average. Nobody's scorecard changes.</p>
+  <form method="post" action="{{ url_for('eval_save_final_scores', project_id=project.id) }}">
+    <div class="scorecard-scroll">
+      <table class="scorecard-table">
+        <thead><tr><th class="scorecard-criterion-head">Success criteria</th>{% for v in vendors %}<th>{{ v.company_name }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for c in criteria %}
+          <tr>
+            <td class="scorecard-criterion-cell">{{ c.label }}<div class="criterion-weight">Weight {{ c.weight }}%</div></td>
+            {% for v in vendors %}
+            <td class="scorecard-score-cell">
+              <input type="number" class="eval-final-input" name="final_{{ v.evaluation_id }}_{{ c.id }}" min="1" max="{{ template.scale_max }}" step="0.1"
+                     value="{{ v.cells[c.id].final if v.cells[c.id].final is not none else '' }}"
+                     placeholder="{{ v.cells[c.id].team_avg if v.cells[c.id].team_avg is not none else '—' }}"
+                     aria-label="Final score, {{ v.company_name }}, {{ c.label }}" {{ 'disabled' if is_closed }}>
+            </td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+          <tr>
+            <td class="scorecard-criterion-cell"><strong>Weighted overall</strong></td>
+            {% for v in vendors %}<td class="scorecard-score-cell"><strong>{{ v.overall if v.overall is not none else '—' }}</strong></td>{% endfor %}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    {% if not is_closed %}<button class="btn btn-primary" type="submit" style="margin-top:14px;">Save final scores</button>{% endif %}
+  </form>
+
+  <div style="margin-top:20px; padding-top:16px; border-top:1px solid var(--gridline);">
+    <h3 style="font-size:14px;">Frankie's summary of the team's notes</h3>
+    {% if project.frankie_summary %}
+    <p style="white-space:pre-wrap;">{{ project.frankie_summary }}</p>
+    <p class="hint">Written {{ project.frankie_summary_at|fmt_time }}. Check it against the scorecards before relying on it.</p>
+    {% else %}
+    <p class="hint">Pulls every score note, pick note and peer review note into one summary.</p>
+    {% endif %}
+    {% if not is_closed %}
+    <form method="post" action="{{ url_for('eval_summarize', project_id=project.id) }}">
+      <button class="btn btn-secondary" type="submit">{{ 'Summarize again' if project.frankie_summary else 'Ask Frankie to summarize' }}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+{% if not is_closed and is_leader %}
 <div style="margin-top:24px;">
   <div class="card card-next-step">
     <span class="next-step-tag">Next step <span aria-hidden="true">&rarr;</span></span>
     <h3 style="font-size:15px;">Close this evaluation</h3>
-    <p class="hint">Records the outcome and moves this project to Archive. The scorecard and every score stay exactly as they are and can still be viewed any time — closing is reversible.</p>
+    <p class="hint">Only you see this. Write your summary and choose the outcome. A PDF of it all is saved to Project artifacts, and you can notify vendors afterwards if you want to.</p>
     <details id="close-project-details" style="margin-top:10px;">
       <summary class="btn btn-success btn-sm" style="display:inline-block; cursor:pointer;">Close evaluation &rarr;</summary>
       <form method="post" action="{{ url_for('buyer_project_close', project_id=project.id) }}" style="margin-top:14px;">
+        <div class="field">
+          <label for="leader-summary">Your overall summary</label>
+          <textarea name="leader_summary" id="leader-summary" rows="5" maxlength="5000" placeholder="Why this decision, what stood out, next steps">{{ project.leader_summary }}</textarea>
+        </div>
         <div class="field">
           <label>Date closed</label>
           <input type="date" name="closed_date">
@@ -670,6 +799,42 @@
   // often as the buyer likes): the select saves immediately on change,
   // the textarea saves on blur but only if its text actually changed, so
   // merely clicking in and tabbing back out doesn't trigger a reload.
+  var scoreForm = document.getElementById('scorecard-form');
+  var unsavedScores = false;
+  if (scoreForm) {
+    scoreForm.addEventListener('change', function(e) {
+      if (/^(score|comment)_/.test(e.target.name || '')) { unsavedScores = true; }
+      if (e.target.type === 'radio') {
+        e.target.closest('.score-pill-group').querySelectorAll('.score-dot').forEach(function(dot) {
+          dot.classList.toggle('selected', dot.querySelector('input').checked);
+        });
+      }
+    });
+    scoreForm.querySelectorAll('.eval-skip-row').forEach(function(button) {
+      button.addEventListener('click', function() {
+        button.closest('tr').querySelectorAll('input[value="skip"]').forEach(function(input) {
+          if (!input.checked) { input.checked = true; input.dispatchEvent(new Event('change', {bubbles: true})); }
+        });
+      });
+    });
+  }
+  var teamButton = document.getElementById('open-team-access');
+  if (teamButton) {
+    teamButton.addEventListener('click', function(e) {
+      e.stopPropagation();
+      var menu = document.querySelector('.eval-menu');
+      var access = document.getElementById('team-access-details');
+      menu.open = true;
+      access.open = true;
+      access.scrollIntoView({block: 'center'});
+    });
+  }
+  function afterAutoSave(inputs) {
+    // reloading refreshes the highlights, but would lose unsaved scores
+    if (unsavedScores) { inputs.forEach(function(el) { el.disabled = false; }); }
+    else { location.reload(); }
+  }
+
   document.querySelectorAll('.vendor-rank-box').forEach(function(box) {
     var sel = box.querySelector('.vendor-rank-select');
     var note = box.querySelector('.vendor-rank-note');
@@ -683,7 +848,7 @@
       note.disabled = true;
       fetch('{{ url_for("buyer_project_set_vendor_rank", project_id=project.id) }}', {
         method: 'POST', body: body,
-      }).then(function() { location.reload(); }).catch(function() {
+      }).then(function() { afterAutoSave([sel, note]); }).catch(function() {
         sel.disabled = false;
         note.disabled = false;
         alert('Could not save that -- check your connection and try again.');
@@ -718,7 +883,7 @@
       note.disabled = true;
       fetch('{{ url_for("buyer_project_set_gartner_rating", project_id=project.id) }}', {
         method: 'POST', body: body,
-      }).then(function() { location.reload(); }).catch(function() {
+      }).then(function() { afterAutoSave([rating, note]); }).catch(function() {
         rating.disabled = false;
         note.disabled = false;
         alert('Could not save that -- check your connection and try again.');

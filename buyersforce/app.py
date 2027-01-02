@@ -22,6 +22,7 @@ from markupsafe import Markup
 
 import db as dbm
 import calendar_pages
+import team_eval
 import tracking
 import emailer
 import ai_assistant
@@ -7052,7 +7053,8 @@ def _pdf_text(s):
     return html.escape(str(s or ""), quote=False)
 
 
-def _build_scorecard_xlsx(project_name, template, criteria, vendors_data, include_comments, include_reviewer_breakdown):
+def _build_scorecard_xlsx(project_name, template, criteria, vendors_data, include_comments, include_reviewer_breakdown,
+                          sections=()):
     """Builds the exported .xlsx workbook for buyer_project_export.
     vendors_data is a list of dicts (one per selected vendor): company_name,
     overall, cells ({criterion_id: {"avg", "count"}} from
@@ -7165,12 +7167,27 @@ def _build_scorecard_xlsx(project_name, template, criteria, vendors_data, includ
         rs.column_dimensions["C"].width = 16
         rs.column_dimensions["D"].width = 16
 
+    if sections:
+        ss = wb.create_sheet("Summary", 0)
+        for heading, text in sections:
+            ss.append([heading])
+            ss.cell(row=ss.max_row, column=1).font = header_font
+            for line in text.split("\n"):
+                ss.append([line])
+                cell = ss.cell(row=ss.max_row, column=1)
+                cell.data_type = "s"  # typed text is never a formula
+                cell.alignment = Alignment(wrap_text=True, vertical="top")
+            ss.append([])
+        ss.column_dimensions["A"].width = 110
+        wb.active = 0
+
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
 
 
-def _build_scorecard_pdf(project_name, template, criteria, vendors_data, include_comments, include_reviewer_breakdown):
+def _build_scorecard_pdf(project_name, template, criteria, vendors_data, include_comments, include_reviewer_breakdown,
+                         sections=()):
     """Builds the exported PDF for buyer_project_export. The main grid
     below is a reportlab Table fed plain Python strings/numbers -- those
     are never run through Table's markup parser (only Paragraph(...) text
@@ -7210,12 +7227,21 @@ def _build_scorecard_pdf(project_name, template, criteria, vendors_data, include
         meta = f"No scorecard chosen yet &middot; exported {datetime.now().strftime('%b %-d, %Y')}"
     elements.append(Paragraph(meta, meta_style))
     elements.append(Spacer(1, 14))
+    for heading, text in sections:
+        elements.append(Paragraph(_pdf_text(heading), h3_style))
+        for line in text.split("\n"):
+            elements.append(Paragraph(_pdf_text(line), body_style) if line.strip() else Spacer(1, 6))
+    if sections:
+        elements.append(Paragraph("Final scores", h3_style))
 
     if criteria:
-        header = ["Success criteria", "Weight"] + [str(v["company_name"]) for v in vendors_data]
+        head_style = ParagraphStyle("ScorecardHead", parent=body_style, fontName="Helvetica-Bold",
+                                    textColor=colors.white, alignment=1)
+        header = ["Success criteria", "Weight"] + [
+            Paragraph(_pdf_text(v["company_name"]), head_style) for v in vendors_data]
         table_data = [header]
         for c in criteria:
-            row = [str(c["label"]), f"{c['weight']}%"]
+            row = [Paragraph(_pdf_text(c["label"]), body_style), f"{c['weight']}%"]
             for v in vendors_data:
                 avg = v["cells"].get(c["id"], {}).get("avg")
                 row.append(str(avg) if avg is not None else "—")
@@ -7226,7 +7252,7 @@ def _build_scorecard_pdf(project_name, template, criteria, vendors_data, include
             + [(str(v["overall"]) if v["overall"] is not None else "—") for v in vendors_data]
         )
 
-        col_widths = [1.8 * inch, 0.6 * inch] + [1.4 * inch] * len(vendors_data)
+        col_widths = [1.8 * inch, 0.6 * inch] + [min(1.4, 7.6 / max(1, len(vendors_data))) * inch] * len(vendors_data)
         table = Table(table_data, colWidths=col_widths, repeatRows=1)
         table.setStyle(TableStyle([
             ("BACKGROUND", (0, 0), (-1, 0), brand),
@@ -7308,7 +7334,7 @@ def _build_scorecard_pdf(project_name, template, criteria, vendors_data, include
 EVAL_COLLAB_ROLES = [
     ("viewer", "Viewer"),
     ("commenter", "Commenter"),
-    ("editor", "Editor"),
+    ("editor", "Team member"),
 ]
 EVAL_COLLAB_ROLE_LABELS = dict(EVAL_COLLAB_ROLES)
 
@@ -7398,19 +7424,24 @@ def buyer_evaluations():
             continue
         vendor_summaries = []
         reviewer_ids = set()
+        leads = p["created_by"] == u["id"]
+        finals = team_eval.final_scores([ev["id"] for ev in evals]) if leads else {}
         for ev in evals:
             scores = dbm.query("SELECT * FROM eval_scores WHERE evaluation_id=?", (ev["id"],))
             reviewer_ids.update(s["user_id"] for s in scores)
             by_criterion = {}
             for s in scores:
-                by_criterion.setdefault(s["criterion_id"], []).append(s["score"])
+                if s["score"] is not None and (leads or s["user_id"] == u["id"]):
+                    by_criterion.setdefault(s["criterion_id"], []).append(s["score"])
             weighted_sum = 0
             scored_weight = 0
             for c in criteria:
                 vals = by_criterion.get(c["id"], [])
-                if not vals:
-                    continue
-                avg = sum(vals) / len(vals)
+                avg = finals.get((ev["id"], c["id"]))
+                if avg is None:
+                    if not vals:
+                        continue
+                    avg = sum(vals) / len(vals)
                 weighted_sum += avg * c["weight"]
                 scored_weight += c["weight"]
             # Prorate over criteria actually scored so far, rather than
@@ -7550,7 +7581,7 @@ def buyer_evaluation_new():
                 "SELECT * FROM eval_projects WHERE id=? AND company=?",
                 (candidate_id, g.user["company"]), one=True,
             )
-            if candidate_project and eval_project_role(candidate_project, g.user) in ("owner", "editor"):
+            if candidate_project and eval_project_role(candidate_project, g.user) == "owner":
                 return_project = candidate_project
 
     if request.method == "POST":
@@ -8441,6 +8472,14 @@ def buyer_project_detail(project_id):
                 # (and thus never show up in the submitted form at all) --
                 # can_edit here is belt-and-suspenders against a
                 # hand-crafted request from someone who's only a commenter.
+                if can_edit and raw_score == "skip":
+                    dbm.execute(
+                        "INSERT INTO eval_scores (evaluation_id, criterion_id, user_id, score, comment, skipped) "
+                        "VALUES (?, ?, ?, NULL, ?, 1) ON CONFLICT(evaluation_id, criterion_id, user_id) "
+                        "DO UPDATE SET score=NULL, skipped=1, comment=excluded.comment",
+                        (ev["id"], c["id"], g.user["id"], comment),
+                    )
+                    continue
                 score_val = None
                 if can_edit and raw_score:
                     try:
@@ -8462,30 +8501,9 @@ def buyer_project_detail(project_id):
                     # NULL, which must never clobber a score already on
                     # record for this cell.
                     "DO UPDATE SET score=COALESCE(excluded.score, eval_scores.score), "
+                    "skipped=CASE WHEN excluded.score IS NULL THEN eval_scores.skipped ELSE 0 END, "
                     "comment=excluded.comment",
                     (ev["id"], c["id"], g.user["id"], score_val, comment),
-                )
-            # Free-text space for whatever the team found on Gartner Peer
-            # Insights, per vendor -- BF doesn't pull real review data from
-            # Gartner, this is just a manually-typed reference note. Left
-            # to editors/the owner, same as every other "official record"
-            # field here. gartner_rating is the actual star number (out of
-            # 5) behind that note -- the only numeric field here, so it's
-            # what the Gartner card's green/yellow rank highlight on
-            # project_detail.html is computed from (see gartner_rank
-            # below); the note itself stays free text and isn't parsed.
-            if can_edit:
-                gartner_peer_note = request.form.get(f"gartner_peer_note_{ev['id']}", "").strip()
-                raw_gartner_rating = request.form.get(f"gartner_rating_{ev['id']}", "").strip()
-                gartner_rating = None
-                if raw_gartner_rating:
-                    try:
-                        gartner_rating = max(0.0, min(5.0, float(raw_gartner_rating)))
-                    except (TypeError, ValueError):
-                        gartner_rating = None
-                dbm.execute(
-                    "UPDATE evaluations SET gartner_peer_note=?, gartner_rating=? WHERE id=?",
-                    (gartner_peer_note, gartner_rating, ev["id"]),
                 )
         log_activity(
             g.user["id"],
@@ -8494,27 +8512,27 @@ def buyer_project_detail(project_id):
         flash("Your scores were saved.", "success")
         return redirect(url_for("buyer_project_detail", project_id=project_id))
 
-    reviewers = {r["id"]: r for r in dbm.query(
-        "SELECT * FROM users WHERE company=? AND role='buyer'", (g.user["company"],)
-    )}
+    is_leader = my_role == "owner"
+    eval_ids = [ev["id"] for ev in evals]
+    finals = team_eval.final_scores(eval_ids) if is_leader else {}
+    picks = team_eval.picks(eval_ids, g.user["id"])
     vendor_columns = []
+    any_scores = False
     for ev in evals:
         scores = dbm.query("SELECT * FROM eval_scores WHERE evaluation_id=?", (ev["id"],))
+        any_scores = any_scores or any(s["score"] is not None for s in scores)
         my_scores = {s["criterion_id"]: s for s in scores if s["user_id"] == g.user["id"]}
-        cells, overall, by_reviewer = _aggregate_evaluation_scores(criteria, scores)
+        # Scorecards are private: only the project leader sees the team's.
+        cells, overall, _ = _aggregate_evaluation_scores(
+            criteria, scores if is_leader else list(my_scores.values()))
+        team_avg = {cid: cell["avg"] for cid, cell in cells.items()}
+        if is_leader:
+            overall = team_eval.apply_final(criteria, ev["id"], cells, finals)
         for cid in cells:
             cells[cid]["my_score"] = my_scores.get(cid)
-
-        reviewer_rows = []
-        for uid, vals in by_reviewer.items():
-            reviewer_rows.append({
-                "name": reviewers.get(uid, {"name": "Unknown"})["name"] if uid in reviewers else (
-                    g.user["name"] if uid == g.user["id"] else "Teammate"
-                ),
-                "avg": round(sum(vals) / len(vals), 1),
-                "count": len(vals),
-            })
-
+            cells[cid]["team_avg"] = team_avg[cid]
+            cells[cid]["final"] = finals.get((ev["id"], cid))
+        pick = picks.get(ev["id"])
         vendor_columns.append({
             "evaluation_id": ev["id"], "vendor_id": ev["vendor_id"],
             "company_name": ev["company_name"], "accent": ev["accent"], "initials": ev["initials"],
@@ -8523,13 +8541,15 @@ def buyer_project_detail(project_id):
             "gartner_peer_note": ev["gartner_peer_note"],
             "gartner_rating": ev["gartner_rating"],
             "gartner_url": gartner_peer_insights_url(ev["company_name"]),
-            "overall": overall, "reviewer_rows": reviewer_rows, "cells": cells,
-            "manual_rank": ev["manual_rank"], "manual_rank_note": ev["manual_rank_note"],
+            "overall": overall, "cells": cells,
+            "adjusted": any((ev["id"], c["id"]) in finals for c in criteria),
+            "manual_rank": pick["pick_rank"] if pick else None,
+            "manual_rank_note": pick["note"] if pick else "",
+            "notified_at": ev["award_notified_at"], "notified_as": ev["award_notified_as"],
         })
-    # Whether ANY vendor here has at least one score recorded -- used only
+    # any_scores is used only
     # to decide whether switching scorecards (see buyer_project_update_meta)
     # needs a "this will hide some scores" warning first.
-    any_scores = any(v["overall"] is not None for v in vendor_columns)
 
     # Highlights the top two vendors on each of the grid's two independent
     # rating schemes -- the weighted score (score_rank) and the Gartner
@@ -8594,8 +8614,9 @@ def buyer_project_detail(project_id):
     # and remove buttons in the template (gated there on can_edit).
     artifacts = dbm.query(
         "SELECT a.*, u.name uploaded_by_name FROM eval_project_artifacts a "
-        "LEFT JOIN users u ON u.id = a.uploaded_by WHERE a.project_id=? ORDER BY a.created_at DESC",
-        (project_id,),
+        "LEFT JOIN users u ON u.id = a.uploaded_by WHERE a.project_id=? AND (a.leader_only=0 OR ?=1) "
+        "ORDER BY a.created_at DESC, a.id DESC",
+        (project_id, int(is_leader)),
     )
 
     # For the "Rename or change scorecard" picklist -- mirrors the New
@@ -8635,6 +8656,9 @@ def buyer_project_detail(project_id):
         my_role=my_role, can_edit=can_edit, can_comment=can_comment,
         collaborators=collaborators, collab_roles=EVAL_COLLAB_ROLES, owner=owner,
         artifacts=artifacts, max_artifact_mb=MAX_PROJECT_ARTIFACT_BYTES // (1024 * 1024),
+        is_leader=is_leader, owner_name=team_eval.user_name(project["created_by"]),
+        team=team_eval.team(project, criteria, evals) if is_leader else [],
+        notices=team_eval.notices(project, vendor_columns) if is_leader and is_closed else [],
     )
 
 
@@ -8648,8 +8672,8 @@ def buyer_project_update_meta(project_id):
     # rest of Evaluate), it just stops showing here if its criterion isn't
     # on the new template, and reappears if the project is switched back.
     project, my_role = eval_project_or_404(project_id, g.user)
-    if my_role not in ("owner", "editor"):
-        flash("You have view-only access to this evaluation.", "error")
+    if my_role != "owner":
+        flash("Only the project leader can rename this evaluation or change its scorecard.", "error")
         return redirect(url_for("buyer_project_detail", project_id=project_id))
 
     name = request.form.get("name", "").strip()
@@ -8732,6 +8756,9 @@ def buyer_project_vendor_action(project_id):
     )
 
     if action == "remove":
+        if my_role != "owner":
+            flash("Only the project leader can remove a vendor.", "error")
+            return redirect(url_for("buyer_project_detail", project_id=project_id))
         if not existing or existing["removed_at"] is not None:
             flash("That vendor isn't part of this evaluation.", "error")
             return redirect(url_for("buyer_project_detail", project_id=project_id))
@@ -8751,6 +8778,8 @@ def buyer_project_vendor_action(project_id):
         # this evaluation, gone for good (not recoverable the way
         # switching scorecards or reopening a project is elsewhere).
         dbm.execute("DELETE FROM eval_scores WHERE evaluation_id=?", (existing["id"],))
+        dbm.execute("DELETE FROM eval_picks WHERE evaluation_id=?", (existing["id"],))
+        dbm.execute("DELETE FROM eval_final_scores WHERE evaluation_id=?", (existing["id"],))
         dbm.execute(
             "UPDATE evaluations SET removed_at=?, removed_by=? WHERE id=?",
             (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), g.user["id"], existing["id"]),
@@ -8840,11 +8869,13 @@ def buyer_project_set_vendor_rank(project_id):
     note_val = request.form.get("manual_rank_note", "").strip()[:500]
     # Scoped to this project (and to a vendor still in it) so a
     # hand-crafted request can't rank an evaluation on another project.
-    dbm.execute(
-        "UPDATE evaluations SET manual_rank=?, manual_rank_note=? "
-        "WHERE id=? AND project_id=? AND removed_at IS NULL",
-        (rank_val, note_val, evaluation_id, project_id),
-    )
+    if dbm.query("SELECT 1 FROM evaluations WHERE id=? AND project_id=? AND removed_at IS NULL",
+                 (evaluation_id, project_id), one=True):
+        dbm.execute(
+            "INSERT INTO eval_picks (evaluation_id, user_id, pick_rank, note) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT (evaluation_id, user_id) DO UPDATE SET pick_rank=excluded.pick_rank, note=excluded.note",
+            (evaluation_id, g.user["id"], rank_val, note_val),
+        )
     return redirect(url_for("buyer_project_detail", project_id=project_id))
 
 
@@ -8945,7 +8976,7 @@ def buyer_project_download_artifact(project_id, artifact_id):
     artifact = dbm.query(
         "SELECT * FROM eval_project_artifacts WHERE id=? AND project_id=?", (artifact_id, project_id), one=True
     )
-    if not artifact:
+    if not artifact or (artifact["leader_only"] and my_role != "owner"):
         abort(404)
     resp = _send_decoded_attachment(artifact["data_url"], artifact["content_type"], artifact["filename"])
     if resp is None:
@@ -8963,7 +8994,7 @@ def buyer_project_delete_artifact(project_id, artifact_id):
     artifact = dbm.query(
         "SELECT * FROM eval_project_artifacts WHERE id=? AND project_id=?", (artifact_id, project_id), one=True
     )
-    if not artifact:
+    if not artifact or (artifact["leader_only"] and my_role != "owner"):
         abort(404)
     dbm.execute("DELETE FROM eval_project_artifacts WHERE id=?", (artifact_id,))
     log_activity(g.user["id"], f"removed {artifact['filename']} from an evaluation project")
@@ -9034,7 +9065,7 @@ def _parse_export_picker(request_form, all_evals, all_criteria):
 
 
 def _export_scorecard_bytes(project, template, criteria, evals, export_format,
-                             include_comments, include_reviewer_breakdown):
+                             include_comments, include_reviewer_breakdown, sections=()):
     """Shared by buyer_project_export (download) and buyer_project_share
     (send via messaging) -- turns an already-validated vendor/criteria
     selection into the actual PDF/XLSX bytes. Returns (data, mimetype,
@@ -9047,7 +9078,13 @@ def _export_scorecard_bytes(project, template, criteria, evals, export_format,
     vendors_data = []
     for ev in evals:
         scores = dbm.query("SELECT * FROM eval_scores WHERE evaluation_id=?", (ev["id"],))
+        leads = project["created_by"] == g.user["id"]
+        if not leads:
+            scores = [s for s in scores if s["user_id"] == g.user["id"]]
         cells, overall, by_reviewer = _aggregate_evaluation_scores(criteria, scores)
+        if leads:
+            overall = team_eval.apply_final(
+                criteria, ev["id"], cells, team_eval.final_scores([ev["id"]]))
 
         comments = []
         if include_comments:
@@ -9090,12 +9127,14 @@ def _export_scorecard_bytes(project, template, criteria, evals, export_format,
 
     if export_format == "pdf":
         data = _build_scorecard_pdf(
-            project_name, template, criteria, vendors_data, include_comments, include_reviewer_breakdown
+            project_name, template, criteria, vendors_data, include_comments, include_reviewer_breakdown,
+            sections
         )
         mimetype = "application/pdf"
     else:
         data = _build_scorecard_xlsx(
-            project_name, template, criteria, vendors_data, include_comments, include_reviewer_breakdown
+            project_name, template, criteria, vendors_data, include_comments, include_reviewer_breakdown,
+            sections
         )
         mimetype = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     return data, mimetype, filename, project_name
@@ -9249,8 +9288,8 @@ def buyer_project_close(project_id):
     # evaluations" into "Archive" (see buyer_evaluations). A mistaken
     # close is recoverable any time via buyer_project_reopen.
     project, my_role = eval_project_or_404(project_id, g.user)
-    if my_role not in ("owner", "editor"):
-        flash("You have view-only access to this evaluation.", "error")
+    if my_role != "owner":
+        flash("Only the project leader can close or reopen this evaluation.", "error")
         return redirect(url_for("buyer_project_detail", project_id=project_id))
     if project["status"] == "closed":
         flash("This evaluation is already closed.", "error")
@@ -9292,8 +9331,9 @@ def buyer_project_close(project_id):
 
     dbm.execute(
         "UPDATE eval_projects SET status='closed', closed_at=?, closed_by=?, "
-        "selected_vendor_id=?, no_award_other_text=? WHERE id=?",
-        (closed_at, g.user["id"], selected_vendor_id, other_text, project_id),
+        "selected_vendor_id=?, no_award_other_text=?, leader_summary=? WHERE id=?",
+        (closed_at, g.user["id"], selected_vendor_id, other_text,
+         request.form.get("leader_summary", "").strip()[:5000], project_id),
     )
     dbm.execute("DELETE FROM eval_project_no_award_reasons WHERE project_id=?", (project_id,))
     for reason in reasons:
@@ -9307,7 +9347,8 @@ def buyer_project_close(project_id):
         (project_id,),
     )]
     log_activity(g.user["id"], f"closed the evaluation for {', '.join(vendor_names) or 'a project'}")
-    flash("Evaluation closed.", "success")
+    team_eval.save_record(project_id)
+    flash("Evaluation closed. A summary PDF was saved to the project's documents.", "success")
     return redirect(url_for("buyer_project_detail", project_id=project_id))
 
 
@@ -9315,8 +9356,8 @@ def buyer_project_close(project_id):
 @role_required("buyer")
 def buyer_project_reopen(project_id):
     project, my_role = eval_project_or_404(project_id, g.user)
-    if my_role not in ("owner", "editor"):
-        flash("You have view-only access to this evaluation.", "error")
+    if my_role != "owner":
+        flash("Only the project leader can close or reopen this evaluation.", "error")
         return redirect(url_for("buyer_project_detail", project_id=project_id))
     dbm.execute(
         "UPDATE eval_projects SET status='active', closed_at=NULL, closed_by=NULL, "
@@ -9371,7 +9412,17 @@ def _grant_project_access(project, email, role, invited_by_user):
             "VALUES (?, ?, ?, ?, ?, to_char(now(), 'YYYY-MM-DD HH24:MI:SS'))",
             (project["id"], existing_user["id"], email, role, invited_by_user["id"]),
         )
-        return True, f"{existing_user['name']} now has {role} access to this evaluation."
+        emailer.send_email(
+            email,
+            subject=f"{invited_by_user['name']} added you to an evaluation on BuyersForce",
+            text=(
+                f"Hi,\n\n{invited_by_user['name']} added you to an evaluation at "
+                f"{project['company']}. Open it here: "
+                f"{url_for('buyer_project_detail', project_id=project['id'], _external=True)}"
+            ),
+            reply_to=invited_by_user["email"],
+        )
+        return True, f"{existing_user['name']} was added to this evaluation."
 
     # Brand-new teammate with no BuyersForce account yet -- reuse a still-
     # pending invite for this email if one's already outstanding (e.g.
@@ -9399,15 +9450,15 @@ def _grant_project_access(project, email, role, invited_by_user):
         email,
         subject=f"{invited_by_user['name']} gave you access to an evaluation on BuyersForce",
         text=(
-            f"Hi,\n\n{invited_by_user['name']} added you as a{'n' if role == 'editor' else ''} {role} "
-            f"on an evaluation at {project['company']} on BuyersForce.\n\n"
+            f"Hi,\n\n{invited_by_user['name']} added you to an evaluation at {project['company']} "
+            f"on BuyersForce.\n\n"
             f"Set your password here to get started: "
             f"{url_for('accept_invite', token=token, _external=True)}\n\n"
             f"This link expires in 7 days."
         ),
         reply_to=invited_by_user["email"],
     )
-    return True, f"Invited {email} as a{'n' if role == 'editor' else ''} {role}."
+    return True, f"Invited {email} to this evaluation."
 
 
 @app.route("/app/buyer/evaluations/project/<int:project_id>/collaborators/invite", methods=("POST",))
@@ -10398,6 +10449,7 @@ def seller_partners():
 
 
 tracking.register(app, sys.modules[__name__])
+team_eval.register(app, sys.modules[__name__])
 due_alarms = calendar_pages.register(app, sys.modules[__name__])
 
 # Only where email is set up (the live site), so local copies never send.

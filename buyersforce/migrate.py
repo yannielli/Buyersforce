@@ -130,6 +130,8 @@ def run_migrations():
             _add_company_types_2027_01_01(cur)
             _load_reseller_listings_2027_01_01(cur)
             _load_alliance_listings_2027_01_01(cur)
+            _add_team_evaluations_2027_01_02(cur)
+            _load_sample_team_evaluations_2027_01_02(cur)
             cur.execute("ALTER TABLE calendar_attendees ADD COLUMN IF NOT EXISTS token TEXT")
             cur.execute(
                 """CREATE TABLE IF NOT EXISTS calendar_feeds (
@@ -1321,6 +1323,47 @@ _DISCONTINUED_VENDOR_NAMES_2026_09_20 = [
     "Sqrrl", "Stack Identity", "Veridu", "Vulcan Cyber", "Zenedge",
     "Zilla Security",
 ]
+
+
+def _add_team_evaluations_2027_01_02(cur):
+    # Team evaluations: private scorecards, "Skip", a pick per person, the
+    # project leader's final scores and summaries, and award notices.
+    cur.execute("ALTER TABLE eval_scores ADD COLUMN IF NOT EXISTS skipped INTEGER NOT NULL DEFAULT 0")
+    cur.execute("SELECT to_regclass('eval_picks') IS NULL")
+    first_time = cur.fetchone()[0]
+    cur.execute(
+        """CREATE TABLE IF NOT EXISTS eval_picks (
+            id SERIAL PRIMARY KEY,
+            evaluation_id INTEGER NOT NULL REFERENCES evaluations(id) ON DELETE CASCADE,
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            pick_rank INTEGER,
+            note TEXT NOT NULL DEFAULT '',
+            UNIQUE (evaluation_id, user_id)
+        )"""
+    )
+    if first_time:
+        # the one shared "Your pick" becomes the project creator's own
+        cur.execute(
+            "INSERT INTO eval_picks (evaluation_id, user_id, pick_rank, note) "
+            "SELECT e.id, p.created_by, e.manual_rank, e.manual_rank_note FROM evaluations e "
+            "JOIN eval_projects p ON p.id = e.project_id "
+            "WHERE e.manual_rank IS NOT NULL OR e.manual_rank_note <> ''"
+        )
+    cur.execute(
+        """CREATE TABLE IF NOT EXISTS eval_final_scores (
+            id SERIAL PRIMARY KEY,
+            evaluation_id INTEGER NOT NULL REFERENCES evaluations(id) ON DELETE CASCADE,
+            criterion_id INTEGER NOT NULL REFERENCES eval_criteria(id) ON DELETE CASCADE,
+            score REAL NOT NULL,
+            UNIQUE (evaluation_id, criterion_id)
+        )"""
+    )
+    for column in ("leader_summary", "frankie_summary"):
+        cur.execute(f"ALTER TABLE eval_projects ADD COLUMN IF NOT EXISTS {column} TEXT NOT NULL DEFAULT ''")
+    cur.execute("ALTER TABLE eval_projects ADD COLUMN IF NOT EXISTS frankie_summary_at TEXT")
+    cur.execute("ALTER TABLE eval_project_artifacts ADD COLUMN IF NOT EXISTS leader_only INTEGER NOT NULL DEFAULT 0")
+    cur.execute("ALTER TABLE evaluations ADD COLUMN IF NOT EXISTS award_notified_at TEXT")
+    cur.execute("ALTER TABLE evaluations ADD COLUMN IF NOT EXISTS award_notified_as TEXT")
 
 
 def _remove_discontinued_vendor_listings_2026_09_20(cur):
@@ -2852,6 +2895,12 @@ def _load_sample_buyer_2027_01_01(cur):
     import sample_buyer
 
     sample_buyer.load(cur)
+
+
+def _load_sample_team_evaluations_2027_01_02(cur):
+    import sample_team_eval
+
+    sample_team_eval.load(cur)
 
 
 if __name__ == "__main__":
