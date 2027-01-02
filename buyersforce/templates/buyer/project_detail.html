@@ -824,6 +824,7 @@
           <div class="eval-close-vendor" data-evaluation-id="{{ n.evaluation_id }}" data-vendor-id="{{ n.vendor_id }}" data-name="{{ n.company_name }}">
             <div class="eval-close-row">
               <label class="eval-close-name"><input type="radio" name="selected_vendor_id" value="{{ n.vendor_id }}">{{ n.company_name }}</label>
+              <span class="eval-close-tag" hidden></span>
               <div class="eval-close-notify" role="group" aria-label="Message {{ n.company_name }} (optional)">
                 <span class="hint">Message vendor (optional):</span>
                 <label><input type="radio" name="notify_{{ n.evaluation_id }}" value="no" checked>Don't message</label>
@@ -995,6 +996,12 @@
       var chosen = closeForm.querySelector('input[name="selected_vendor_id"]:checked');
       selectedRadios.forEach(function(r) { r.required = !noAward.checked; });
       rows.forEach(function(row) {
+        // mark the winner and everyone else, so a notice can't go to the wrong one
+        var won = !!chosen && !noAward.checked && chosen.value === row.dataset.vendorId;
+        var tag = row.querySelector('.eval-close-tag');
+        row.classList.toggle('is-winner', won);
+        tag.hidden = !chosen;
+        tag.textContent = won ? '\u2605 WINNER' : 'Not selected';
         var box = row.querySelector('.eval-close-compose');
         if (!box) { return; }
         var now = row.querySelector('input[value="now"]').checked;
@@ -1043,7 +1050,8 @@
         var chosen = closeForm.querySelector('input[name="selected_vendor_id"]:checked');
         if (!chosen) { alert('First pick which vendor was selected: click the circle beside its name.'); return; }
         if (!text.value.trim()) { status.textContent = 'Write a message first.'; return; }
-        if (!confirm('Send this to ' + row.dataset.name + ' now? It can\'t be unsent.')) { return; }
+        if (!confirm('Send the ' + (chosen.value === row.dataset.vendorId ? 'WINNER' : '"not selected"') +
+                     ' message to ' + row.dataset.name + ' now? It can\'t be unsent.')) { return; }
         var body = new URLSearchParams();
         body.set('evaluation_id', row.dataset.evaluationId);
         body.set('message', text.value);

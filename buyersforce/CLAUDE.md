@@ -1504,4 +1504,5 @@ Known rough edges worth remembering, not yet fixed:
   choice to save the summary PDF in BuyersForce only or also download it. Each
   vendor on the close form has "Don't message / now / later"; "now" sends from
   that page without leaving it.
-  A message sent from Team progress returns to Team progress. Final scores downloads as PDF or Excel.
+  A message sent from Team progress returns to Team progress. The chosen
+  winner is highlighted on the close form. Final scores downloads as PDF or Excel.
