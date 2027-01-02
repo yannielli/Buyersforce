@@ -1724,3 +1724,16 @@ details.outreach form { margin-top: 12px; }
 .eval-notice input[type="checkbox"] { width: auto; }
 .eval-notice textarea { margin-top: 8px; width: 100%; }
 .eval-frankie { margin-top: 112px; }
+.tabs.eval-tabs { flex-wrap: wrap; align-items: flex-end; column-gap: 28px; }
+.eval-tab-group { display: flex; flex-wrap: wrap; }
+.eval-tab-leader { border-left: 2px solid var(--gridline); padding-left: 20px; }
+.eval-tab-heading { font-size: 11.5px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--brand-dark); border-bottom: 2px solid var(--brand); margin-right: 20px; padding-bottom: 3px; }
+.eval-my-total td { font-weight: 700; }
+.eval-two-scores { display: flex; gap: 28px; margin: 6px 0; }
+.eval-score-label { font-size: 12px; color: var(--ink-muted); }
+.eval-gartner-row { padding: 14px 0; border-top: 1px solid var(--gridline); }
+.eval-gartner-row > a { margin-left: 12px; font-size: 12.5px; }
+.eval-gartner-row .gartner-box { display: flex; gap: 8px; margin-top: 8px; }
+.eval-gartner-row .gartner-rating-input { width: 90px; flex: 0 0 auto; }
+.eval-gartner-row .gartner-note-input { flex: 1; min-width: 0; }
+.eval-member-message { margin-left: auto; }

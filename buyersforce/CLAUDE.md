@@ -1488,13 +1488,15 @@ Known rough edges worth remembering, not yet fixed:
   evaluation is its **Project Leader**; invited coworkers ("Team member")
   fill out private scorecards, including "Skip" per criterion and their own
   "Your pick" (`eval_picks`; the old `evaluations.manual_rank*` columns are
-  unused). **Only the leader sees anyone else's scores or notes** -- keep that
+  unused). **Only the leader sees anyone else's scores or notes** (everyone does
+  see the team's average weighted total under "Compare & choose", Kj
+  2027-01-02) -- keep that
   true in any new screen, export or share. Only the leader sets final scores
   (`eval_final_scores`, overriding the team average), asks Frankie for a
   summary, closes/reopens, removes vendors and renames or changes the
   scorecard. Closing saves a leader-only PDF to project artifacts. Vendor
   notices are optional, sent any time after closing through Messages (never
-  email to vendors with no account), and carry no scores. The Gartner box
-  stays one shared field. `sample_team_eval.py` adds two team sample
+  email to vendors with no account), and carry no scores. Only the
+  leader enters the Gartner rating and notes ("Gartner reviews" tab). `sample_team_eval.py` adds two team sample
   evaluations and three made-up teammates to Kj's test buyer; clear with the
   other sample data before go-live.

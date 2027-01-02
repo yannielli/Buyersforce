@@ -8526,8 +8526,11 @@ def buyer_project_detail(project_id):
         cells, overall, _ = _aggregate_evaluation_scores(
             criteria, scores if is_leader else list(my_scores.values()))
         team_avg = {cid: cell["avg"] for cid, cell in cells.items()}
-        if is_leader:
-            overall = team_eval.apply_final(criteria, ev["id"], cells, finals)
+        # Everyone sees their own weighted total and the team's average total
+        # (Kj, 2027-01-02). Anyone else's scorecard stays with the leader.
+        my_overall = _aggregate_evaluation_scores(criteria, list(my_scores.values()))[1]
+        team_overall = _aggregate_evaluation_scores(criteria, scores)[1]
+        final_overall = team_eval.apply_final(criteria, ev["id"], cells, finals) if is_leader else None
         for cid in cells:
             cells[cid]["my_score"] = my_scores.get(cid)
             cells[cid]["team_avg"] = team_avg[cid]
@@ -8541,7 +8544,8 @@ def buyer_project_detail(project_id):
             "gartner_peer_note": ev["gartner_peer_note"],
             "gartner_rating": ev["gartner_rating"],
             "gartner_url": gartner_peer_insights_url(ev["company_name"]),
-            "overall": overall, "cells": cells,
+            "overall": team_overall, "my_overall": my_overall, "final_overall": final_overall,
+            "cells": cells,
             "adjusted": any((ev["id"], c["id"]) in finals for c in criteria),
             "manual_rank": pick["pick_rank"] if pick else None,
             "manual_rank_note": pick["note"] if pick else "",
@@ -8894,8 +8898,8 @@ def buyer_project_set_gartner_rating(project_id):
     # handler) as a harmless fallback if that form is ever submitted
     # with these fields present -- it writes the same columns.
     project, my_role = eval_project_or_404(project_id, g.user)
-    if my_role not in ("owner", "editor"):
-        flash("You have view-only access to this evaluation.", "error")
+    if my_role != "owner":
+        flash("Only the Project Leader can enter Gartner reviews.", "error")
         return redirect(url_for("buyer_project_detail", project_id=project_id))
     if project["status"] == "closed":
         flash("This evaluation is closed. Reopen it to change ratings.", "error")

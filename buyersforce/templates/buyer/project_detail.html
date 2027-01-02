@@ -381,12 +381,27 @@
 })();
 </script>
 
-{# Tabs. A closed evaluation opens on its outcome. #}
-{% set eval_tabs = [('scores', 'My scorecard'), ('compare', 'Compare & pick')] %}
-{% if is_leader %}{% set eval_tabs = eval_tabs + [('team', 'Team progress')] %}{% if template %}{% set eval_tabs = eval_tabs + [('final', 'Final scores')] %}{% endif %}{% endif %}
-{% if is_closed %}{% set eval_tabs = [('outcome', 'Outcome')] + eval_tabs %}{% elif is_leader %}{% set eval_tabs = eval_tabs + [('outcome', 'Close evaluation')] %}{% endif %}
-<nav class="tabs tabs-named" id="eval-tabs" aria-label="Evaluation sections" data-project="{{ project.id }}">
-  {% for key, label in eval_tabs %}<a href="#tab-{{ key }}" data-tab="{{ key }}">{{ label }}</a>{% endfor %}
+{# Tabs. A closed evaluation opens on its outcome. The leader's own tabs sit under a "Project Leader" heading. #}
+{% set eval_tabs = [('scores', 'My scorecard'), ('compare', 'Compare & choose')] %}
+{% if is_closed %}{% set eval_tabs = [('outcome', 'Outcome')] + eval_tabs %}{% endif %}
+{% set leader_tabs = [] %}
+{% if is_leader %}
+  {% set leader_tabs = [('gartner', 'Gartner reviews'), ('team', 'Team progress')] %}
+  {% if template %}{% set leader_tabs = leader_tabs + [('final', 'Final scores')] %}{% endif %}
+  {% if not is_closed %}{% set leader_tabs = leader_tabs + [('outcome', 'Close evaluation')] %}{% endif %}
+{% endif %}
+<nav class="tabs tabs-named eval-tabs" id="eval-tabs" aria-label="Evaluation sections" data-project="{{ project.id }}">
+  <div class="eval-tab-group">
+    {% for key, label in eval_tabs %}<a href="#tab-{{ key }}" data-tab="{{ key }}">{{ label }}</a>{% endfor %}
+  </div>
+  {% if leader_tabs %}
+  <div class="eval-tab-leader">
+    <div class="eval-tab-heading">Project Leader only</div>
+    <div class="eval-tab-group">
+      {% for key, label in leader_tabs %}<a href="#tab-{{ key }}" data-tab="{{ key }}">{{ label }}</a>{% endfor %}
+    </div>
+  </div>
+  {% endif %}
 </nav>
 
 {% if is_closed %}
@@ -457,7 +472,7 @@
   {% if team|length == 1 %}
   <p class="hint">It's just you so far. Add coworkers under Evaluation settings &rarr; Team access.</p>
   {% else %}
-  <p class="hint">{{ team|selectattr('status', 'equalto', 'Done')|list|length }} of {{ team|selectattr('total')|rejectattr('role', 'in', ['viewer', 'commenter'])|list|length }} scorecards done. Only you can see this. Open a name to read their scorecard.</p>
+  <p class="hint">{{ team|selectattr('status', 'equalto', 'Done')|list|length }} of {{ team|selectattr('total')|rejectattr('role', 'in', ['viewer', 'commenter'])|list|length }} scorecards done. Only you can see this. Open a name to read their scorecard, or use "Message" to ask a question or give a nudge.</p>
   {% endif %}
   {% if not is_closed %}
   <button type="button" class="btn btn-secondary btn-sm" id="open-team-access" style="margin:8px 0;">Invite team members</button>
@@ -468,6 +483,9 @@
       <span class="eval-member-name">{{ p.name }}{% if p.role == 'owner' %} (you){% elif p.role == 'removed' %} (no longer on the team){% endif %}</span>
       <span class="badge badge-{{ p.tone }}">{{ p.status }}</span>
       {% if p.total and p.role in ['owner', 'editor', 'removed'] %}<span class="hint">{{ p.scored }} scored{% if p.skipped %}, {{ p.skipped }} skipped{% endif %} of {{ p.total }}</span>{% endif %}
+      {% if p.role not in ['owner', 'removed'] %}
+      <a class="btn btn-ghost btn-sm eval-member-message" href="{{ url_for('messages_new', to=p.user_id) if p.user_id else url_for('messages_new', email=p.email) }}" aria-label="Message {{ p.name }}">&#9993; Message</a>
+      {% endif %}
     </summary>
     <div class="scorecard-scroll">
       <table class="scorecard-table">
@@ -530,7 +548,7 @@
         <tbody>
           {% for c in criteria %}
           <tr>
-            <td class="scorecard-criterion-cell">
+            <td class="scorecard-criterion-cell" data-weight="{{ c.weight }}">
               <div class="criterion-label">{{ c.label }}</div>
               <div class="criterion-weight">Weight {{ c.weight }}%</div>
               {% if can_edit and not is_closed %}<button type="button" class="eval-skip-row">Skip this row</button>{% endif %}
@@ -559,6 +577,12 @@
             {% endfor %}
           </tr>
           {% endfor %}
+          <tr class="eval-my-total">
+            <td class="scorecard-criterion-cell"><div class="criterion-label">Your weighted total</div><div class="criterion-weight">Out of {{ template.scale_max }}</div></td>
+            {% for v in vendors %}
+            <td class="scorecard-score-cell" data-total="{{ v.evaluation_id }}">{{ v.my_overall if v.my_overall is not none else '—' }}</td>
+            {% endfor %}
+          </tr>
         </tbody>
       </table>
     </div>
@@ -585,19 +609,27 @@
     {% for v in vendors %}
     <div>
       <div class="card {{ 'rank-first' if v.score_rank == 1 else ('rank-second' if v.score_rank == 2 else '') }}">
-        <div class="rank-tag">{% if v.score_rank %}{{ v.score_rank|fmt_ordinal }} highest weighted score{% else %}&nbsp;{% endif %}</div>
+        <div class="rank-tag">{% if v.score_rank %}{{ v.score_rank|fmt_ordinal }} highest team average{% else %}&nbsp;{% endif %}</div>
         <div class="overall-score" style="padding:0;">
-          <div class="stat-label">{{ v.company_name }}{% if template %} — {% if not is_leader %}your weighted overall{% elif v.adjusted %}final weighted overall{% else %}team weighted overall{% endif %}{% endif %}</div>
+          <div class="stat-label">{{ v.company_name }}</div>
           {% if v.website %}
           <p class="hint" style="margin:4px 0 10px;">
             <a href="{{ v.website }}" target="_blank" rel="noopener">{{ v.website }}</a> ↗<br>
             <span class="warning-text">{{ EXTERNAL_LINK_PRIVACY_NOTE }}</span>
           </p>
           {% endif %}
-          {% if v.overall %}
-          <div class="big-number">{{ v.overall }}<span class="of5"> / {{ template.scale_max }}</span></div>
-          {% elif template %}
-          <div class="hint">{{ 'No scores submitted yet' if is_leader else "You haven't scored this one yet" }}</div>
+          {% if template %}
+          <div class="eval-two-scores">
+            <div>
+              <div class="eval-score-label">Your score</div>
+              {% if v.my_overall is not none %}<div class="big-number">{{ v.my_overall }}<span class="of5"> / {{ template.scale_max }}</span></div>{% else %}<div class="hint">Not scored yet</div>{% endif %}
+            </div>
+            <div>
+              <div class="eval-score-label">Team average</div>
+              {% if v.overall is not none %}<div class="big-number">{{ v.overall }}<span class="of5"> / {{ template.scale_max }}</span></div>{% else %}<div class="hint">No scores yet</div>{% endif %}
+            </div>
+          </div>
+          {% if is_leader and v.adjusted %}<div class="hint">Your final score: <strong>{{ v.final_overall }}</strong></div>{% endif %}
           {% else %}
           <div class="hint">No scorecard chosen yet</div>
           {% endif %}
@@ -608,17 +640,10 @@
       <div class="card {{ 'rank-first' if v.gartner_rank == 1 else ('rank-second' if v.gartner_rank == 2 else '') }}" style="margin-top:16px;">
         <div class="rank-tag">{% if v.gartner_rank %}{{ '%.1f'|format(v.gartner_rating) }} &middot; {{ v.gartner_rank|fmt_ordinal }} highest Gartner rating{% else %}&nbsp;{% endif %}</div>
         <h3 style="font-size:14px;">Gartner Peer review rating</h3>
-        {% if v.gartner_peer_note %}
-        <p style="font-size:13.5px; margin:0;">{{ v.gartner_peer_note }}</p>
-        {% else %}
-        <p class="hint" style="margin:0;">No Gartner Peer Insights notes yet — add one below.</p>
-        {% endif %}
-        <div class="gartner-box" data-evaluation-id="{{ v.evaluation_id }}" style="display:flex; gap:8px; margin-top:10px;">
-          <input type="number" class="gartner-rating-input" name="gartner_rating_{{ v.evaluation_id }}" placeholder="e.g. 4.9" min="0" max="5" step="0.1" value="{{ v.gartner_rating if v.gartner_rating is not none else '' }}" style="width:80px; flex:0 0 auto;" {{ 'disabled' if is_closed or not can_edit }}>
-          <input type="text" class="gartner-note-input" name="gartner_peer_note_{{ v.evaluation_id }}" placeholder="e.g. 4.5/5 stars, 120 reviews — strong marks on support" value="{{ v.gartner_peer_note }}" style="flex:1;" {{ 'disabled' if is_closed or not can_edit }}>
-        </div>
-        <div class="hint" style="margin-top:4px;">Star rating out of 5 (drives the highlight above) plus any notes your team found — BuyersForce doesn't pull live review data.</div>
-        <a href="{{ v.gartner_url }}" target="_blank" rel="noopener" class="action-link" style="display:inline-block; margin-top:8px; font-size:12.5px;">Search Gartner Peer Reviews ↗</a>
+        {% if v.gartner_rating is not none %}<div class="big-number">{{ '%.1f'|format(v.gartner_rating) }}<span class="of5"> / 5</span></div>{% endif %}
+        {% if v.gartner_peer_note %}<p style="font-size:13.5px; margin:6px 0 0; white-space:pre-wrap;">{{ v.gartner_peer_note }}</p>{% endif %}
+        {% if v.gartner_rating is none and not v.gartner_peer_note %}<p class="hint" style="margin:0;">Not entered yet.</p>{% endif %}
+        <p class="hint" style="margin:8px 0 0;">{% if is_leader %}<a href="#tab-gartner" class="action-link">Enter or change &rarr;</a>{% else %}Entered by the Project Leader.{% endif %}</p>
       </div>
 
       <div class="card {{ 'rank-first' if v.manual_rank == 1 else ('rank-second' if v.manual_rank == 2 else '') }}" style="margin-top:16px;">
@@ -640,6 +665,25 @@
   </div>
   </div>
 </form>
+
+{% if is_leader %}
+<div class="card eval-panel" data-panel="gartner">
+  <h3 style="font-size:15px;">Gartner Peer review ratings</h3>
+  <p class="hint">Look each vendor up on Gartner, then enter what you find. It saves when you leave a box and shows to the whole team under Compare &amp; choose.</p>
+  {% for v in vendors %}
+  <div class="eval-gartner-row">
+    <strong>{{ v.company_name }}</strong>
+    <a href="{{ v.gartner_url }}" target="_blank" rel="noopener" class="action-link">Search Gartner Peer Reviews ↗</a>
+    <div class="gartner-box" data-evaluation-id="{{ v.evaluation_id }}">
+      <input type="number" class="gartner-rating-input" aria-label="{{ v.company_name }} rating out of 5" placeholder="e.g. 4.9" min="0" max="5" step="0.1" value="{{ v.gartner_rating if v.gartner_rating is not none else '' }}" {{ 'disabled' if is_closed }}>
+      <input type="text" class="gartner-note-input" aria-label="{{ v.company_name }} review notes" placeholder="Notes, e.g. 120 reviews, strong marks on support" value="{{ v.gartner_peer_note }}" {{ 'disabled' if is_closed }}>
+    </div>
+  </div>
+  {% else %}
+  <p class="hint">No vendors on this evaluation yet.</p>
+  {% endfor %}
+</div>
+{% endif %}
 
 {% if is_leader and template %}
 <div class="card eval-panel" data-panel="final" id="final-scores">
@@ -858,6 +902,17 @@
   showTab(tabFromAddress() || remembered);
 
   var scoreForm = document.getElementById('scorecard-form');
+  // "Your weighted total" follows the dots as they're picked, before saving.
+  scoreForm.addEventListener('change', function() {
+    scoreForm.querySelectorAll('[data-total]').forEach(function(cell) {
+      var sum = 0, weights = 0;
+      scoreForm.querySelectorAll('input[type=radio][name^="score_' + cell.dataset.total + '_"]:checked').forEach(function(input) {
+        var weight = Number(input.closest('tr').querySelector('[data-weight]').dataset.weight);
+        if (input.value !== 'skip') { sum += Number(input.value) * weight; weights += weight; }
+      });
+      cell.textContent = weights ? (sum / weights).toFixed(1) : '\u2014';
+    });
+  });
   var unsavedScores = false;
   if (scoreForm) {
     scoreForm.addEventListener('change', function(e) {
@@ -931,7 +986,7 @@
   document.querySelectorAll('.gartner-box').forEach(function(box) {
     var rating = box.querySelector('.gartner-rating-input');
     var note = box.querySelector('.gartner-note-input');
-    var lastNote = note.value;
+    var lastRating = rating.value, lastNote = note.value;
     function save() {
       var body = new URLSearchParams();
       body.set('evaluation_id', box.dataset.evaluationId);
@@ -956,9 +1011,12 @@
     note.addEventListener('keydown', function(e) {
       if (e.key === 'Enter') { e.preventDefault(); note.blur(); }
     });
-    rating.addEventListener('change', save);
-    note.addEventListener('blur', function() {
-      if (note.value !== lastNote) {
+    // Save once the leader leaves the pair of boxes, so moving from the
+    // rating to its notes doesn't reload the page mid-typing.
+    box.addEventListener('focusout', function(e) {
+      if (box.contains(e.relatedTarget)) { return; }
+      if (rating.value !== lastRating || note.value !== lastNote) {
+        lastRating = rating.value;
         lastNote = note.value;
         save();
       }

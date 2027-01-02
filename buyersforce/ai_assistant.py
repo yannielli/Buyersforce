@@ -467,13 +467,17 @@ def run_eval_summary(notes):
     )
     try:
         response = client.messages.create(
-            model=MODEL, max_tokens=1200, system=system_prompt,
+            # the limit covers the model's thinking as well as the summary,
+            # so a tight one cuts the summary off
+            model=MODEL, max_tokens=8000, system=system_prompt,
             messages=[{"role": "user", "content": notes[:40000]}],
         )
     except anthropic.APIError as exc:
         print(f"[ai_assistant] eval summary API error: {type(exc).__name__}: {exc}", flush=True)
         return {"error": str(exc)}
     text = _reply_text(response.content)
+    if text and response.stop_reason == "max_tokens":
+        text += "\n\n(This summary was too long to finish. Check the scorecards for the rest.)"
     return {"summary": text} if text else {"error": "empty"}
 
 

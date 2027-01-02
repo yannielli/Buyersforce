@@ -96,6 +96,9 @@ def team(project, criteria, evals):
             status, tone = "Not started", "neutral"
         out.append({
             "name": name, "role": role, "status": status, "tone": tone,
+            # for the leader's "Message" link; someone who hasn't joined is
+            # listed by the email they were invited at
+            "user_id": uid, "email": None if joined else name,
             "scored": scored, "skipped": skipped, "total": total,
             "scores": mine, "picks": my_picks,
         })
