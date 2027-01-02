@@ -4603,6 +4603,10 @@ def messages_start():
             flash(error, "error")
             return redirect(url_for("messages_new", to=to_id or None, email=to_email or None, from_eval=from_eval))
         log_activity(g.user["id"], f"messaged {candidate['name']}")
+        if from_eval and g.user["role"] == "buyer":
+            # sent from Team progress: go back there, not to Messages
+            flash(f"Message sent to {candidate['name']}. It's saved in Messages.", "success")
+            return redirect(url_for("buyer_project_detail", project_id=from_eval, _anchor="tab-team"))
         return redirect(url_for(thread_endpoint, thread_id=thread["id"]))
 
     if to_email:

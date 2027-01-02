@@ -836,8 +836,8 @@
             {% if n.reachable %}
             <div class="eval-close-compose" hidden>
               <textarea class="eval-close-message" rows="3" maxlength="4000" aria-label="Message to {{ n.company_name }}" data-won="{{ n.texts.won }}" data-lost="{{ n.texts.lost }}" data-none="{{ n.texts.none }}"></textarea>
-              <button type="button" class="btn btn-primary btn-sm eval-close-send">Send now</button>
-              <span class="hint eval-close-status" role="status">Pick the selected vendor above first.</span>
+              <button type="button" class="btn btn-primary btn-sm eval-close-send">Send</button>
+              <span class="hint eval-close-status" role="status"></span>
             </div>
             {% endif %}
           </div>
@@ -1004,8 +1004,9 @@
         var status = box.querySelector('.eval-close-status');
         if (row.dataset.sent) { return; }
         var kind = chosen ? (chosen.value === row.dataset.vendorId ? 'won' : 'lost') : null;
-        send.disabled = !kind;
-        status.textContent = kind ? '' : 'Pick the selected vendor above first.';
+        status.textContent = '';
+        // before a winner is picked there's no result to word yet
+        if (!kind && !text.value) { text.placeholder = 'Pick which vendor was selected (circle beside the name) to fill in the wording.'; }
         // suggested wording follows the choice until the leader edits it
         if (kind && text.value === (text.dataset.suggested || '')) {
           text.value = text.dataset.suggested = text.dataset[kind];
@@ -1026,7 +1027,7 @@
       });
       if (unsent) {
         e.preventDefault();
-        unsent.querySelector('.eval-close-status').textContent = 'Click Send now, or choose Message later.';
+        unsent.querySelector('.eval-close-status').textContent = 'Click Send, or choose Message later.';
         unsent.scrollIntoView({block: 'center'});
       } else if (stale.length && !confirm('You already messaged ' + stale.join(', ') +
                  ' based on a different choice. Close anyway?')) {
@@ -1040,7 +1041,8 @@
         var text = row.querySelector('textarea');
         var status = row.querySelector('.eval-close-status');
         var chosen = closeForm.querySelector('input[name="selected_vendor_id"]:checked');
-        if (!chosen || !text.value.trim()) { status.textContent = 'Write a message first.'; return; }
+        if (!chosen) { alert('First pick which vendor was selected: click the circle beside its name.'); return; }
+        if (!text.value.trim()) { status.textContent = 'Write a message first.'; return; }
         if (!confirm('Send this to ' + row.dataset.name + ' now? It can\'t be unsent.')) { return; }
         var body = new URLSearchParams();
         body.set('evaluation_id', row.dataset.evaluationId);
@@ -1055,7 +1057,7 @@
             if (!data.ok) { throw new Error(data.error); }
             row.dataset.sent = chosen.value;
             text.readOnly = true;
-            status.textContent = 'Sent ✓';
+            status.textContent = 'Sent ✓ It\'s saved in Messages.';
           })
           .catch(function(err) {
             send.disabled = false;

@@ -1503,4 +1503,5 @@ Known rough edges worth remembering, not yet fixed:
   (2027-01-02, later) Closing requires the leader's summary, date closed and a
   choice to save the summary PDF in BuyersForce only or also download it. Each
   vendor on the close form has "Don't message / now / later"; "now" sends from
-  that page without leaving it. Final scores downloads as PDF or Excel.
+  that page without leaving it.
+  A message sent from Team progress returns to Team progress. Final scores downloads as PDF or Excel.
