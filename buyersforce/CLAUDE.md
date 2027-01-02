@@ -1500,3 +1500,7 @@ Known rough edges worth remembering, not yet fixed:
   leader enters the Gartner rating and notes ("Gartner reviews" tab). `sample_team_eval.py` adds two team sample
   evaluations and three made-up teammates to Kj's test buyer; clear with the
   other sample data before go-live.
+  (2027-01-02, later) Closing requires the leader's summary, date closed and a
+  choice to save the summary PDF in BuyersForce only or also download it. Each
+  vendor on the close form has "Don't message / now / later"; "now" sends from
+  that page without leaving it. Final scores downloads as PDF or Excel.

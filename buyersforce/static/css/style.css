@@ -1739,3 +1739,12 @@ details.outreach form { margin-top: 12px; }
 .eval-member-message { margin-left: auto; }
 .eval-team-totals { margin-top: 16px; padding-top: 14px; border-top: 2px solid var(--gridline); }
 .eval-team-totals h4 { font-size: 14px; margin: 0 0 8px; }
+.eval-final-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+.eval-close-vendor { padding: 10px 0; border-bottom: 1px solid var(--gridline); }
+.eval-close-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 40px; }
+.eval-close-name { min-width: 220px; font-weight: 600; }
+.eval-close-notify { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; }
+.eval-close-row input[type="radio"], .eval-save-choice input { width: auto; margin-right: 6px; }
+.eval-save-choice { display: block; margin-bottom: 6px; font-weight: 400; }
+.eval-close-compose { margin-top: 8px; max-width: 640px; }
+.eval-close-compose textarea { margin-bottom: 6px; }

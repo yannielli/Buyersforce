@@ -1364,6 +1364,8 @@ def _add_team_evaluations_2027_01_02(cur):
     cur.execute("ALTER TABLE eval_project_artifacts ADD COLUMN IF NOT EXISTS leader_only INTEGER NOT NULL DEFAULT 0")
     cur.execute("ALTER TABLE evaluations ADD COLUMN IF NOT EXISTS award_notified_at TEXT")
     cur.execute("ALTER TABLE evaluations ADD COLUMN IF NOT EXISTS award_notified_as TEXT")
+    # what the leader picked on the close form: now / later / no
+    cur.execute("ALTER TABLE evaluations ADD COLUMN IF NOT EXISTS notify_choice TEXT")
 
 
 def _remove_discontinued_vendor_listings_2026_09_20(cur):

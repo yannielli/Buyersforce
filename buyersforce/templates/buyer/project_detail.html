@@ -390,6 +390,9 @@
   {% if template %}{% set leader_tabs = leader_tabs + [('final', 'Final scores')] %}{% endif %}
   {% if not is_closed %}{% set leader_tabs = leader_tabs + [('outcome', 'Close evaluation')] %}{% endif %}
 {% endif %}
+{% if is_closed and is_leader and request.args.get('saved') == 'download' %}
+<a id="eval-auto-download" data-no-loading hidden href="{{ url_for('eval_download_record', project_id=project.id, export_format='pdf') }}">Summary PDF</a>
+{% endif %}
 <nav class="tabs tabs-named eval-tabs" id="eval-tabs" aria-label="Evaluation sections" data-project="{{ project.id }}">
   <div class="eval-tab-group">
     {% for key, label in eval_tabs %}<a href="#tab-{{ key }}" data-tab="{{ key }}">{{ label }}</a>{% endfor %}
@@ -450,6 +453,7 @@
         <input type="checkbox" name="notify" value="{{ n.evaluation_id }}" {{ 'disabled' if not n.reachable }}>
         <strong>{{ n.company_name }}</strong>
         <span class="badge {{ 'badge-good' if n.won else 'badge-neutral' }}">{{ 'Selected' if n.won else 'Not selected' }}</span>
+        {% if not n.notified_at and n.choice == 'later' %}<span class="badge badge-warning">Message later</span>{% elif not n.notified_at and n.choice == 'no' %}<span class="hint">You chose not to message</span>{% endif %}
         {% if n.notified_at %}<span class="hint">Told &ldquo;{{ n.notified_as }}&rdquo; on {{ n.notified_at|fmt_date }}</span>{% endif %}
       </label>
       {% if n.reachable %}
@@ -484,7 +488,7 @@
       <span class="badge badge-{{ p.tone }}">{{ p.status }}</span>
       {% if p.total and p.role in ['owner', 'editor', 'removed'] %}<span class="hint">{{ p.scored }} scored{% if p.skipped %}, {{ p.skipped }} skipped{% endif %} of {{ p.total }}</span>{% endif %}
       {% if p.role not in ['owner', 'removed'] %}
-      <a class="btn btn-ghost btn-sm eval-member-message" href="{{ url_for('messages_new', to=p.user_id) if p.user_id else url_for('messages_new', email=p.email) }}" aria-label="Message {{ p.name }}">&#9993; Message</a>
+      <a class="btn btn-ghost btn-sm eval-member-message" href="{{ url_for('messages_new', to=p.user_id, from_eval=project.id) if p.user_id else url_for('messages_new', email=p.email, from_eval=project.id) }}" aria-label="Message {{ p.name }}">&#9993; Message</a>
       {% endif %}
     </summary>
     <div class="scorecard-scroll">
@@ -764,7 +768,12 @@
         </tbody>
       </table>
     </div>
-    {% if not is_closed %}<button class="btn btn-primary" type="submit" style="margin-top:14px;">Save final scores</button>{% endif %}
+    <div class="eval-final-actions">
+      {% if not is_closed %}<button class="btn btn-primary" type="submit">Save final scores</button>{% endif %}
+      <a class="btn btn-secondary btn-sm" data-no-loading href="{{ url_for('eval_download_final_scores', project_id=project.id, export_format='pdf') }}">Download PDF</a>
+      <a class="btn btn-secondary btn-sm" data-no-loading href="{{ url_for('eval_download_final_scores', project_id=project.id, export_format='xlsx') }}">Download Excel</a>
+    </div>
+    <p class="hint">Downloads include the saved scores and Frankie's summary.</p>
   </form>
 
   <div style="margin-top:20px; padding-top:16px; border-top:1px solid var(--gridline);">
@@ -797,27 +806,41 @@
   <div class="card card-next-step">
     <span class="next-step-tag">Next step <span aria-hidden="true">&rarr;</span></span>
     <h3 style="font-size:15px;">Close this evaluation</h3>
-    <p class="hint">Only you see this. Write your summary and choose the outcome. A PDF of it all is saved to Project artifacts, and you can notify vendors afterwards if you want to.</p>
-    <details id="close-project-details" style="margin-top:10px;">
-      <summary class="btn btn-success btn-sm" style="display:inline-block; cursor:pointer;">Close evaluation &rarr;</summary>
-      <form method="post" action="{{ url_for('buyer_project_close', project_id=project.id) }}" style="margin-top:14px;">
+    <p class="hint">Only you see this. Fill in the fields below, then click Close evaluation at the bottom.</p>
+      <form method="post" id="close-eval-form" action="{{ url_for('buyer_project_close', project_id=project.id) }}" data-notify-url="{{ url_for('eval_notify_now', project_id=project.id) }}" style="margin-top:14px;">
         <div class="field">
-          <label for="leader-summary">Your overall summary</label>
-          <textarea name="leader_summary" id="leader-summary" rows="5" maxlength="5000" placeholder="Why this decision, what stood out, next steps">{{ project.leader_summary }}</textarea>
+          <label for="leader-summary">Your overall summary <span class="required-asterisk">*</span></label>
+          <textarea name="leader_summary" id="leader-summary" rows="5" maxlength="5000" required placeholder="Why this decision, what stood out, next steps">{{ project.leader_summary }}</textarea>
         </div>
         <div class="field">
-          <label>Date closed</label>
-          <input type="date" name="closed_date">
-          <p class="hint" style="margin:4px 0 0;">Leave blank to use today.</p>
+          <label for="closed-date">Date closed <span class="required-asterisk">*</span></label>
+          <input type="date" name="closed_date" id="closed-date" required>
         </div>
         <div class="field">
           <label><input type="radio" name="outcome" value="selected_vendor" id="outcome-selected" checked style="width:auto; margin-right:6px;">A vendor was selected</label>
         </div>
         <div id="outcome-selected-fields" style="margin:0 0 16px 22px;">
-          {% for v in vendors %}
-          <label style="display:block; margin-bottom:6px;">
-            <input type="radio" name="selected_vendor_id" value="{{ v.vendor_id }}" style="width:auto; margin-right:6px;">{{ v.company_name }}
-          </label>
+          {% for n in close_vendors %}
+          <div class="eval-close-vendor" data-evaluation-id="{{ n.evaluation_id }}" data-vendor-id="{{ n.vendor_id }}" data-name="{{ n.company_name }}">
+            <div class="eval-close-row">
+              <label class="eval-close-name"><input type="radio" name="selected_vendor_id" value="{{ n.vendor_id }}">{{ n.company_name }}</label>
+              <div class="eval-close-notify" role="group" aria-label="Message {{ n.company_name }} (optional)">
+                <span class="hint">Message vendor (optional):</span>
+                <label><input type="radio" name="notify_{{ n.evaluation_id }}" value="no" checked>Don't message</label>
+                <label><input type="radio" name="notify_{{ n.evaluation_id }}" value="now" {{ 'disabled' if not n.reachable }}>Message now</label>
+                <label><input type="radio" name="notify_{{ n.evaluation_id }}" value="later" {{ 'disabled' if not n.reachable }}>Message later</label>
+              </div>
+            </div>
+            {% if not n.reachable %}<p class="hint">Nobody at {{ n.company_name }} is on BuyersForce yet, so they can't be sent a message here.</p>{% endif %}
+            {% if n.notified_at %}<p class="hint">Already told &ldquo;{{ n.notified_as }}&rdquo; on {{ n.notified_at|fmt_date }}.</p>{% endif %}
+            {% if n.reachable %}
+            <div class="eval-close-compose" hidden>
+              <textarea class="eval-close-message" rows="3" maxlength="4000" aria-label="Message to {{ n.company_name }}" data-won="{{ n.texts.won }}" data-lost="{{ n.texts.lost }}" data-none="{{ n.texts.none }}"></textarea>
+              <button type="button" class="btn btn-primary btn-sm eval-close-send">Send now</button>
+              <span class="hint eval-close-status" role="status">Pick the selected vendor above first.</span>
+            </div>
+            {% endif %}
+          </div>
           {% endfor %}
         </div>
         <div class="field">
@@ -831,9 +854,13 @@
           {% endfor %}
           <textarea name="no_award_other_text" placeholder="Anything else worth noting (optional)" maxlength="500" style="margin-top:6px;"></textarea>
         </div>
+        <div class="field">
+          <label>Save the final summary PDF <span class="required-asterisk">*</span></label>
+          <label class="eval-save-choice"><input type="radio" name="save_choice" value="bf" required>Save in BuyersForce only</label>
+          <label class="eval-save-choice"><input type="radio" name="save_choice" value="download" required>Save in BuyersForce and download a copy</label>
+        </div>
         <button class="btn btn-success" type="submit">Close evaluation &rarr;</button>
       </form>
-    </details>
   </div>
 </div>
 {% endif %}
@@ -950,6 +977,94 @@
   var remembered = null;
   try { remembered = sessionStorage.getItem(tabKey); } catch (e) {}
   showTab(tabFromAddress() || remembered);
+
+  var autoDownload = document.getElementById('eval-auto-download');
+  if (autoDownload) {
+    autoDownload.click();
+    history.replaceState(null, '', location.pathname + '#tab-outcome');
+  }
+
+  // Close form: "Message now" opens the wording right there and sends it
+  // without leaving the page, so the leader can still click Close evaluation.
+  var closeForm = document.getElementById('close-eval-form');
+  if (closeForm) {
+    var selectedRadios = closeForm.querySelectorAll('input[name="selected_vendor_id"]');
+    var noAward = closeForm.querySelector('#outcome-no-award');
+    var rows = closeForm.querySelectorAll('.eval-close-vendor');
+    var syncClose = function() {
+      var chosen = closeForm.querySelector('input[name="selected_vendor_id"]:checked');
+      selectedRadios.forEach(function(r) { r.required = !noAward.checked; });
+      rows.forEach(function(row) {
+        var box = row.querySelector('.eval-close-compose');
+        if (!box) { return; }
+        var now = row.querySelector('input[value="now"]').checked;
+        box.hidden = !now;
+        var text = box.querySelector('textarea');
+        var send = box.querySelector('button');
+        var status = box.querySelector('.eval-close-status');
+        if (row.dataset.sent) { return; }
+        var kind = chosen ? (chosen.value === row.dataset.vendorId ? 'won' : 'lost') : null;
+        send.disabled = !kind;
+        status.textContent = kind ? '' : 'Pick the selected vendor above first.';
+        // suggested wording follows the choice until the leader edits it
+        if (kind && text.value === (text.dataset.suggested || '')) {
+          text.value = text.dataset.suggested = text.dataset[kind];
+        }
+      });
+    };
+    closeForm.addEventListener('change', syncClose);
+    // don't let a "Message now" be forgotten, or a sent result go stale
+    closeForm.addEventListener('submit', function(e) {
+      var chosen = closeForm.querySelector('input[name="selected_vendor_id"]:checked');
+      var winner = noAward.checked || !chosen ? '' : chosen.value;
+      var unsent = null, stale = [];
+      rows.forEach(function(row) {
+        var now = row.querySelector('input[value="now"]').checked;
+        if (row.dataset.sent) {
+          if (row.dataset.sent !== winner) { stale.push(row.dataset.name); }
+        } else if (now && winner && !unsent) { unsent = row; }
+      });
+      if (unsent) {
+        e.preventDefault();
+        unsent.querySelector('.eval-close-status').textContent = 'Click Send now, or choose Message later.';
+        unsent.scrollIntoView({block: 'center'});
+      } else if (stale.length && !confirm('You already messaged ' + stale.join(', ') +
+                 ' based on a different choice. Close anyway?')) {
+        e.preventDefault();
+      }
+    });
+    rows.forEach(function(row) {
+      var send = row.querySelector('.eval-close-send');
+      if (!send) { return; }
+      send.addEventListener('click', function() {
+        var text = row.querySelector('textarea');
+        var status = row.querySelector('.eval-close-status');
+        var chosen = closeForm.querySelector('input[name="selected_vendor_id"]:checked');
+        if (!chosen || !text.value.trim()) { status.textContent = 'Write a message first.'; return; }
+        if (!confirm('Send this to ' + row.dataset.name + ' now? It can\'t be unsent.')) { return; }
+        var body = new URLSearchParams();
+        body.set('evaluation_id', row.dataset.evaluationId);
+        body.set('message', text.value);
+        body.set('outcome', 'selected_vendor');
+        body.set('selected_vendor_id', chosen.value);
+        send.disabled = true;
+        status.textContent = 'Sending…';
+        fetch(closeForm.dataset.notifyUrl, {method: 'POST', body: body})
+          .then(function(r) { return r.json(); })
+          .then(function(data) {
+            if (!data.ok) { throw new Error(data.error); }
+            row.dataset.sent = chosen.value;
+            text.readOnly = true;
+            status.textContent = 'Sent ✓';
+          })
+          .catch(function(err) {
+            send.disabled = false;
+            status.textContent = err.message || 'Could not send. Check your connection and try again.';
+          });
+      });
+    });
+    syncClose();
+  }
 
   var scoreForm = document.getElementById('scorecard-form');
   // "Your weighted total" follows the dots as they're picked, before saving.

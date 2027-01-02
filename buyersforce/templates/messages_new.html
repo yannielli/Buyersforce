@@ -3,8 +3,13 @@
 {% from "_composer.html" import composer %}
 {% block title %}New message{% endblock %}
 {% block content %}
+{% if back_eval %}
+<a href="{{ url_for('buyer_project_detail', project_id=back_eval, _anchor='tab-team') }}"
+   class="btn btn-ghost btn-sm" style="margin-bottom:16px;">← Back to the evaluation</a>
+{% else %}
 <a href="{{ url_for('admin_messages' if g.user.role == 'admin' else ('buyer_messages' if g.user.role == 'buyer' else 'seller_messages')) }}"
    class="btn btn-ghost btn-sm" style="margin-bottom:16px;">← Back to messages</a>
+{% endif %}
 
 <div class="card" style="max-width:640px; margin:0 auto;">
   <h2 style="font-size:17px; margin-top:0;">New message</h2>
@@ -34,9 +39,11 @@
 
     <form method="post" action="{{ url_for('messages_start') }}" enctype="multipart/form-data" style="margin-top:16px;">
       {% if selected.kind == 'user' %}
-        <input type="hidden" name="to_id" value="{{ selected.user.id }}">
+        {% if back_eval %}<input type="hidden" name="from_eval" value="{{ back_eval }}">{% endif %}
+      <input type="hidden" name="to_id" value="{{ selected.user.id }}">
       {% else %}
-        <input type="hidden" name="to_email" value="{{ selected.email }}">
+        {% if back_eval %}<input type="hidden" name="from_eval" value="{{ back_eval }}">{% endif %}
+      <input type="hidden" name="to_email" value="{{ selected.email }}">
       {% endif %}
       <div class="field">
         <label>Message</label>

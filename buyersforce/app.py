@@ -4547,8 +4547,16 @@ def messages_new():
                 selected = {"kind": "email", "email": to_email}
 
     results = search_recipients(g.user, q) if (q and not selected) else []
+    # Opened from an evaluation's Team progress tab: offer the way back there.
+    # Only an id travels in the address, and only its leader gets the link.
+    back_eval = request.args.get("from_eval", type=int)
+    if back_eval and not dbm.query(
+        "SELECT 1 FROM eval_projects WHERE id=? AND created_by=?", (back_eval, g.user["id"]), one=True
+    ):
+        back_eval = None
+
     return render_template(
-        "messages_new.html", q=q, results=results, selected=selected,
+        "messages_new.html", q=q, results=results, selected=selected, back_eval=back_eval,
         new_team_route=_new_team_route_for(g.user),
     )
 
@@ -4564,10 +4572,11 @@ def messages_start():
     to_id = request.form.get("to_id", type=int)
     to_email = request.form.get("to_email", "").strip().lower()
     thread_endpoint = _thread_route_for(g.user)
+    from_eval = request.form.get("from_eval", type=int)
 
     if not body and not has_attachment:
         flash("Write a message or attach a file before sending.", "error")
-        return redirect(url_for("messages_new", to=to_id or None, email=to_email or None))
+        return redirect(url_for("messages_new", to=to_id or None, email=to_email or None, from_eval=from_eval))
 
     candidate = None
     if to_id:
@@ -4592,7 +4601,7 @@ def messages_start():
         error = _insert_thread_message(thread["id"], g.user["id"], body, file_storage, body_html)
         if error:
             flash(error, "error")
-            return redirect(url_for("messages_new", to=to_id or None, email=to_email or None))
+            return redirect(url_for("messages_new", to=to_id or None, email=to_email or None, from_eval=from_eval))
         log_activity(g.user["id"], f"messaged {candidate['name']}")
         return redirect(url_for(thread_endpoint, thread_id=thread["id"]))
 
@@ -4606,7 +4615,7 @@ def messages_start():
          attachment_size_bytes, attachment_error) = _read_uploaded_support_attachment(file_storage)
         if attachment_error:
             flash(attachment_error, "error")
-            return redirect(url_for("messages_new", email=to_email))
+            return redirect(url_for("messages_new", email=to_email, from_eval=from_eval))
         dbm.execute(
             "INSERT INTO messages (thread_id, sender_user_id, body, attachment_filename, "
             "attachment_content_type, attachment_data_url, attachment_size_bytes, body_html) "
@@ -8550,6 +8559,7 @@ def buyer_project_detail(project_id):
             "manual_rank": pick["pick_rank"] if pick else None,
             "manual_rank_note": pick["note"] if pick else "",
             "notified_at": ev["award_notified_at"], "notified_as": ev["award_notified_as"],
+            "notify_choice": ev["notify_choice"],
         })
     # any_scores is used only
     # to decide whether switching scorecards (see buyer_project_update_meta)
@@ -8663,6 +8673,7 @@ def buyer_project_detail(project_id):
         is_leader=is_leader, owner_name=team_eval.user_name(project["created_by"]),
         team=team_eval.team(project, criteria, evals) if is_leader else [],
         notices=team_eval.notices(project, vendor_columns) if is_leader and is_closed else [],
+        close_vendors=team_eval.notices(project, vendor_columns) if is_leader and not is_closed else [],
     )
 
 
@@ -9301,14 +9312,21 @@ def buyer_project_close(project_id):
 
     outcome = request.form.get("outcome")  # 'selected_vendor' or 'no_award'
     closed_date = request.form.get("closed_date", "").strip()
-    if closed_date:
-        try:
-            datetime.strptime(closed_date, "%Y-%m-%d")
-            closed_at = f"{closed_date} 00:00:00"
-        except ValueError:
-            closed_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    else:
-        closed_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    leader_summary = request.form.get("leader_summary", "").strip()[:5000]
+    save_choice = request.form.get("save_choice")
+    back = redirect(url_for("buyer_project_detail", project_id=project_id, _anchor="tab-outcome"))
+    try:
+        day = datetime.strptime(closed_date, "%Y-%m-%d").date()
+    except ValueError:
+        day = None
+    if not leader_summary or not day:
+        flash("Write your overall summary and enter the date closed.", "error")
+        return back
+    if save_choice not in ("bf", "download"):
+        flash("Choose how to save the summary PDF.", "error")
+        return back
+    now = datetime.now()
+    closed_at = now.strftime("%Y-%m-%d %H:%M:%S") if day == now.date() else f"{closed_date} 00:00:00"
 
     selected_vendor_id = None
     reasons = []
@@ -9336,9 +9354,12 @@ def buyer_project_close(project_id):
     dbm.execute(
         "UPDATE eval_projects SET status='closed', closed_at=?, closed_by=?, "
         "selected_vendor_id=?, no_award_other_text=?, leader_summary=? WHERE id=?",
-        (closed_at, g.user["id"], selected_vendor_id, other_text,
-         request.form.get("leader_summary", "").strip()[:5000], project_id),
+        (closed_at, g.user["id"], selected_vendor_id, other_text, leader_summary, project_id),
     )
+    for ev in dbm.query("SELECT id FROM evaluations WHERE project_id=? AND removed_at IS NULL", (project_id,)):
+        choice = request.form.get(f"notify_{ev['id']}")
+        dbm.execute("UPDATE evaluations SET notify_choice=? WHERE id=?",
+                    (choice if choice in ("now", "later", "no") else None, ev["id"]))
     dbm.execute("DELETE FROM eval_project_no_award_reasons WHERE project_id=?", (project_id,))
     for reason in reasons:
         dbm.execute(
@@ -9353,7 +9374,8 @@ def buyer_project_close(project_id):
     log_activity(g.user["id"], f"closed the evaluation for {', '.join(vendor_names) or 'a project'}")
     team_eval.save_record(project_id)
     flash("Evaluation closed. A summary PDF was saved to the project's documents.", "success")
-    return redirect(url_for("buyer_project_detail", project_id=project_id))
+    return redirect(url_for("buyer_project_detail", project_id=project_id,
+                            saved="download" if save_choice == "download" else None))
 
 
 @app.route("/app/buyer/evaluations/project/<int:project_id>/reopen", methods=("POST",))

@@ -6,9 +6,19 @@ final scores, closes the evaluation and (if they want to) notifies vendors
 through Messages. register() is called from app.py and borrows its helpers.
 """
 import base64
+import io
 from datetime import datetime
+from xml.sax.saxutils import escape
 
-from flask import Response, abort, flash, g, redirect, request, url_for
+from flask import Response, abort, flash, g, jsonify, redirect, request, url_for
+from openpyxl import Workbook
+from openpyxl.styles import Font
+from openpyxl.utils import get_column_letter
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import landscape, letter
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from werkzeug.utils import secure_filename
 
 import ai_assistant
 import db as dbm
@@ -192,6 +202,99 @@ def save_record(project_id):
          f"data:{mimetype};base64,{base64.b64encode(data).decode()}", len(data), g.user["id"]))
 
 
+def award_texts(company, vendor_name):
+    """Suggested wording for each outcome."""
+    return {
+        "won": f"Thank you for taking part in our evaluation. We're pleased to let you know that "
+               f"{company} has selected {vendor_name}. We'll be in touch about next steps.",
+        "lost": f"Thank you for taking part in our evaluation. After careful review, {company} has "
+                f"decided not to select {vendor_name} this time. We appreciate your time and effort.",
+        "none": f"Thank you for taking part in our evaluation. {company} has decided not to make a "
+                f"selection at this time. We appreciate your time and effort.",
+    }
+
+
+def send_notice(ev, body, won):
+    """Sends one vendor its result through Messages. False if they can't be reached."""
+    vendor = dbm.query("SELECT * FROM vendors WHERE id=?", (ev["vendor_id"],), one=True)
+    if not core.vendor_has_account(vendor):
+        return False
+    thread = core.vendor_thread_for_outreach(g.user["id"], vendor)
+    core._insert_thread_message(thread["id"], g.user["id"], body, None)
+    dbm.execute("UPDATE evaluations SET award_notified_at=?, award_notified_as=? WHERE id=?",
+                (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "selected" if won else "not selected", ev["id"]))
+    core.log_activity(g.user["id"], f"sent {vendor['company_name']} an evaluation result")
+    return True
+
+
+def final_scores_file(project, export_format):
+    """The Final scores tab as a PDF or spreadsheet, with Frankie's summary."""
+    template = dbm.query("SELECT * FROM eval_templates WHERE id=?", (project["template_id"],), one=True)
+    criteria = dbm.query("SELECT * FROM eval_criteria WHERE template_id=? ORDER BY position",
+                         (project["template_id"],))
+    evals = dbm.query(
+        "SELECT e.*, v.company_name FROM evaluations e JOIN vendors v ON v.id=e.vendor_id "
+        "WHERE e.project_id=? AND e.removed_at IS NULL ORDER BY e.id", (project["id"],))
+    finals = final_scores([e["id"] for e in evals])
+    columns = []
+    for ev in evals:
+        scores = dbm.query("SELECT * FROM eval_scores WHERE evaluation_id=?", (ev["id"],))
+        cells = core._aggregate_evaluation_scores(criteria, scores)[0]
+        overall = apply_final(criteria, ev["id"], cells, finals)
+        columns.append((ev["company_name"], cells, overall))
+
+    title = core.project_display_name(project["name"], [c[0] for c in columns])
+    header = ["Success criteria", "Weight"] + [c[0] for c in columns]
+    rows = [[c["label"], f"{c['weight']}%"] + [col[1][c["id"]]["avg"] for col in columns] for c in criteria]
+    rows.append(["Weighted overall", ""] + [col[2] for col in columns])
+    note = f"Final scores, out of {template['scale_max']}"
+    summary = project["frankie_summary"] or ""
+    out = io.BytesIO()
+
+    if export_format == "xlsx":
+        book = Workbook()
+        sheet = book.active
+        sheet.title = "Final scores"
+        lines = [[title], [note], [], header] + rows
+        if summary:
+            lines += [[], ["Frankie's summary of the team's notes"]] + [[line] for line in summary.splitlines()]
+        for r, line in enumerate(lines, 1):
+            for c, value in enumerate(line, 1):
+                cell = sheet.cell(row=r, column=c, value=value)
+                if isinstance(value, str):
+                    cell.data_type = "s"  # typed text is never a formula
+        for r in (1, 4, 4 + len(rows)):
+            for cell in sheet[r]:
+                cell.font = Font(bold=True)
+        sheet.column_dimensions["A"].width = 32
+        for i in range(2, len(header) + 1):
+            sheet.column_dimensions[get_column_letter(i)].width = 22
+        book.save(out)
+        mimetype = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    else:
+        styles = getSampleStyleSheet()
+        para = lambda text, style="BodyText": Paragraph(escape(str(text)), styles[style])
+        page = landscape(letter)
+        doc = SimpleDocTemplate(out, pagesize=page, title=title)
+        width = (page[0] - 144 - 200) / max(1, len(columns))
+        table = Table([[para("—" if v is None else v) for v in row] for row in [header] + rows],
+                      colWidths=[150, 50] + [width] * len(columns), repeatRows=1)
+        table.setStyle(TableStyle([
+            ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#cccccc")),
+            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#eef5f4")),
+            ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#eef5f4")),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ]))
+        story = [para(title, "Title"), para(note), Spacer(1, 10), table]
+        if summary:
+            story += [Spacer(1, 14), para("Frankie's summary of the team's notes", "Heading2")]
+            story += [para(line) if line.strip() else Spacer(1, 6) for line in summary.splitlines()]
+        doc.build(story)
+        mimetype = "application/pdf"
+    filename = secure_filename(f"Final scores - {title}.{export_format}") or f"final-scores.{export_format}"
+    return out.getvalue(), mimetype, filename
+
+
 def notices(project, vendor_columns):
     """The optional award notices the leader can send, with suggested wording."""
     company = project["company"]
@@ -199,19 +302,14 @@ def notices(project, vendor_columns):
     for v in vendor_columns:
         vendor = dbm.query("SELECT * FROM vendors WHERE id=?", (v["vendor_id"],), one=True)
         won = project["selected_vendor_id"] == v["vendor_id"]
-        if won:
-            text = (f"Thank you for taking part in our evaluation. We're pleased to let you know that "
-                    f"{company} has selected {v['company_name']}. We'll be in touch about next steps.")
-        elif project["selected_vendor_id"]:
-            text = (f"Thank you for taking part in our evaluation. After careful review, {company} has "
-                    f"decided not to select {v['company_name']} this time. We appreciate your time and effort.")
-        else:
-            text = (f"Thank you for taking part in our evaluation. {company} has decided not to make a "
-                    f"selection at this time. We appreciate your time and effort.")
+        texts = award_texts(company, v["company_name"])
+        text = texts["won" if won else "lost" if project["selected_vendor_id"] else "none"]
         out.append({
             "evaluation_id": v["evaluation_id"], "company_name": v["company_name"], "won": won,
             "text": text, "reachable": core.vendor_has_account(vendor),
             "notified_at": v["notified_at"], "notified_as": v["notified_as"],
+            "choice": v["notify_choice"], "vendor_id": v["vendor_id"],
+            "texts": award_texts(company, v["company_name"]),
         })
     return out
 
@@ -296,16 +394,8 @@ def register(app, app_module):
             body = request.form.get(f"message_{key}", "").strip()[:4000]
             if key not in chosen or not body:
                 continue
-            vendor = dbm.query("SELECT * FROM vendors WHERE id=?", (ev["vendor_id"],), one=True)
-            if not core.vendor_has_account(vendor):
+            if not send_notice(ev, body, project["selected_vendor_id"] == ev["vendor_id"]):
                 continue
-            thread = core.vendor_thread_for_outreach(g.user["id"], vendor)
-            core._insert_thread_message(thread["id"], g.user["id"], body, None)
-            won = project["selected_vendor_id"] == ev["vendor_id"]
-            dbm.execute("UPDATE evaluations SET award_notified_at=?, award_notified_as=? WHERE id=?",
-                        (datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                         "selected" if won else "not selected", ev["id"]))
-            core.log_activity(g.user["id"], f"sent {vendor['company_name']} an evaluation result")
             sent.append(ev["company_name"])
         if sent:
             flash(f"Sent to {', '.join(sent)} in Messages.", "success")
@@ -313,10 +403,38 @@ def register(app, app_module):
             flash("Tick at least one vendor to notify. Nothing was sent.", "error")
         return back(project_id, "#tab-outcome")
 
+    def notify_now(project_id):
+        # "Message now" on the close form: sends without leaving the page.
+        project = led(project_id)
+        if project["status"] == "closed":
+            return jsonify(error="This evaluation is already closed."), 400
+        ev = next((e for e in evals_of(project_id)
+                   if str(e["id"]) == request.form.get("evaluation_id")), None)
+        body = request.form.get("message", "").strip()[:4000]
+        outcome = request.form.get("outcome")
+        selected = request.form.get("selected_vendor_id", type=int)
+        if not ev or not body:
+            return jsonify(error="Write a message first."), 400
+        if outcome != "no_award" and not selected:
+            return jsonify(error="Choose the selected vendor first."), 400
+        if not send_notice(ev, body, outcome != "no_award" and selected == ev["vendor_id"]):
+            return jsonify(error="Nobody at this vendor is on BuyersForce yet."), 400
+        return jsonify(ok=True)
+
+    def download_final_scores(project_id, export_format):
+        project = led(project_id)
+        if not project["template_id"] or export_format not in ("pdf", "xlsx"):
+            abort(404)
+        data, mimetype, filename = final_scores_file(project, export_format)
+        return Response(data, mimetype=mimetype, headers={
+            "Content-Disposition": f'attachment; filename="{filename}"'})
+
     base = "/app/buyer/evaluations/project/<int:project_id>"
     for path, view, methods in (
             ("/final-scores", save_final_scores, ("POST",)),
             ("/frankie-summary", summarize, ("POST",)),
             ("/record.<export_format>", download_record, ("GET",)),
+            ("/final-scores.<export_format>", download_final_scores, ("GET",)),
+            ("/notify-now", notify_now, ("POST",)),
             ("/notify-vendors", notify_vendors, ("POST",))):
         app.add_url_rule(base + path, "eval_" + view.__name__, core.role_required("buyer")(view), methods=methods)
