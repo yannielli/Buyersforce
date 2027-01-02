@@ -1737,3 +1737,5 @@ details.outreach form { margin-top: 12px; }
 .eval-gartner-row .gartner-rating-input { width: 90px; flex: 0 0 auto; }
 .eval-gartner-row .gartner-note-input { flex: 1; min-width: 0; }
 .eval-member-message { margin-left: auto; }
+.eval-team-totals { margin-top: 16px; padding-top: 14px; border-top: 2px solid var(--gridline); }
+.eval-team-totals h4 { font-size: 14px; margin: 0 0 8px; }

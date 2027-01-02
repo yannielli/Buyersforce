@@ -81,6 +81,12 @@ def team(project, criteria, evals):
         mine = {(r["evaluation_id"], r["criterion_id"]): r for r in rows
                 if r["user_id"] == uid and r["criterion_id"] in criterion_ids}
         my_picks = picks(eval_ids, uid) if uid else {}
+        totals = {}
+        for eid in eval_ids:
+            got = [(mine[(eid, c["id"])]["score"], c["weight"]) for c in criteria
+                   if (eid, c["id"]) in mine and mine[(eid, c["id"])]["score"] is not None]
+            weight = sum(w for _, w in got)
+            totals[eid] = round(sum(s * w for s, w in got) / weight, 1) if weight else None
         scored = sum(1 for r in mine.values() if r["score"] is not None)
         skipped = sum(1 for r in mine.values() if r["score"] is None and r["skipped"])
         started = mine or any(p["pick_rank"] or p["note"] for p in my_picks.values())
@@ -100,7 +106,7 @@ def team(project, criteria, evals):
             # listed by the email they were invited at
             "user_id": uid, "email": None if joined else name,
             "scored": scored, "skipped": skipped, "total": total,
-            "scores": mine, "picks": my_picks,
+            "scores": mine, "picks": my_picks, "totals": totals,
         })
     return out
 

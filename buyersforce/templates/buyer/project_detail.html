@@ -518,6 +518,36 @@
     </div>
   </details>
   {% endfor %}
+  {% if template and vendors %}
+  <div class="eval-team-totals">
+    <h4>Total scores</h4>
+    <div class="scorecard-scroll">
+      <table class="scorecard-table">
+        <thead><tr><th class="scorecard-criterion-head">Weighted total, out of {{ template.scale_max }}</th>{% for v in vendors %}<th>{{ v.company_name }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for p in team if p.role in ['owner', 'editor', 'removed'] %}
+          <tr>
+            <td class="scorecard-criterion-cell">{{ p.name }}{% if p.role == 'owner' %} (you){% endif %}</td>
+            {% for v in vendors %}
+            <td class="scorecard-score-cell">{{ p.totals[v.evaluation_id] if p.totals[v.evaluation_id] is not none else '—' }}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+          <tr class="eval-my-total">
+            <td class="scorecard-criterion-cell">Team average</td>
+            {% for v in vendors %}<td class="scorecard-score-cell">{{ v.overall if v.overall is not none else '—' }}</td>{% endfor %}
+          </tr>
+          {% if vendors|selectattr('adjusted')|list %}
+          <tr class="eval-my-total">
+            <td class="scorecard-criterion-cell">Your final score</td>
+            {% for v in vendors %}<td class="scorecard-score-cell">{{ v.final_overall if v.final_overall is not none else '—' }}</td>{% endfor %}
+          </tr>
+          {% endif %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
 </div>
 {% endif %}
 
