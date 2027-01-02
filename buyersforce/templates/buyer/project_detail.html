@@ -386,7 +386,7 @@
 {% if is_closed %}{% set eval_tabs = [('outcome', 'Outcome')] + eval_tabs %}{% endif %}
 {% set leader_tabs = [] %}
 {% if is_leader %}
-  {% set leader_tabs = [('gartner', 'Gartner reviews'), ('team', 'Team progress')] %}
+  {% set leader_tabs = [('gartner', 'Gartner reviews (optional)'), ('team', 'Team progress')] %}
   {% if template %}{% set leader_tabs = leader_tabs + [('final', 'Final scores')] %}{% endif %}
   {% if not is_closed %}{% set leader_tabs = leader_tabs + [('outcome', 'Close evaluation')] %}{% endif %}
 {% endif %}
@@ -669,11 +669,11 @@
 
       <div class="card {{ 'rank-first' if v.gartner_rank == 1 else ('rank-second' if v.gartner_rank == 2 else '') }}" style="margin-top:16px;">
         <div class="rank-tag">{% if v.gartner_rank %}{{ '%.1f'|format(v.gartner_rating) }} &middot; {{ v.gartner_rank|fmt_ordinal }} highest Gartner rating{% else %}&nbsp;{% endif %}</div>
-        <h3 style="font-size:14px;">Gartner Peer review rating</h3>
+        <h3 style="font-size:14px;">Gartner Peer review rating <span class="hint">(optional)</span></h3>
         {% if v.gartner_rating is not none %}<div class="big-number">{{ '%.1f'|format(v.gartner_rating) }}<span class="of5"> / 5</span></div>{% endif %}
         {% if v.gartner_peer_note %}<p style="font-size:13.5px; margin:6px 0 0; white-space:pre-wrap;">{{ v.gartner_peer_note }}</p>{% endif %}
-        {% if v.gartner_rating is none and not v.gartner_peer_note %}<p class="hint" style="margin:0;">Not entered yet.</p>{% endif %}
-        <p class="hint" style="margin:8px 0 0;">{% if is_leader %}<a href="#tab-gartner" class="action-link">Enter or change &rarr;</a>{% else %}Entered by the Project Leader.{% endif %}</p>
+        {% if v.gartner_rating is none and not v.gartner_peer_note %}<p class="hint" style="margin:0;">Not entered yet. This is filled out by the Project Leader.</p>{% endif %}
+        <p class="hint" style="margin:8px 0 0;">{% if is_leader %}<a href="#tab-gartner" class="action-link">Enter or change &rarr;</a>{% elif v.gartner_rating is not none or v.gartner_peer_note %}Entered by the Project Leader.{% endif %}</p>
       </div>
 
       <div class="card {{ 'rank-first' if v.manual_rank == 1 else ('rank-second' if v.manual_rank == 2 else '') }}" style="margin-top:16px;">
@@ -698,8 +698,8 @@
 
 {% if is_leader %}
 <div class="card eval-panel" data-panel="gartner">
-  <h3 style="font-size:15px;">Gartner Peer review ratings</h3>
-  <p class="hint">Look each vendor up on Gartner, then enter what you find. It saves when you leave a box and shows to the whole team under Compare &amp; choose.</p>
+  <h3 style="font-size:15px;">Gartner Peer review ratings <span class="hint">(optional)</span></h3>
+  <p class="hint">Skip this if you don't need it. To use it, look each vendor up on Gartner and enter what you find. It saves when you leave a box and shows to the whole team under Compare &amp; choose.</p>
   {% for v in vendors %}
   <div class="eval-gartner-row">
     <strong>{{ v.company_name }}</strong>
