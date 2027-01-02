@@ -381,7 +381,16 @@
 })();
 </script>
 
+{# Tabs. A closed evaluation opens on its outcome. #}
+{% set eval_tabs = [('scores', 'My scorecard'), ('compare', 'Compare & pick')] %}
+{% if is_leader %}{% set eval_tabs = eval_tabs + [('team', 'Team progress')] %}{% if template %}{% set eval_tabs = eval_tabs + [('final', 'Final scores')] %}{% endif %}{% endif %}
+{% if is_closed %}{% set eval_tabs = [('outcome', 'Outcome')] + eval_tabs %}{% elif is_leader %}{% set eval_tabs = eval_tabs + [('outcome', 'Close evaluation')] %}{% endif %}
+<nav class="tabs tabs-named" id="eval-tabs" aria-label="Evaluation sections" data-project="{{ project.id }}">
+  {% for key, label in eval_tabs %}<a href="#tab-{{ key }}" data-tab="{{ key }}">{{ label }}</a>{% endfor %}
+</nav>
+
 {% if is_closed %}
+<div class="eval-panel" data-panel="outcome">
 <div class="card" style="margin-bottom:24px;">
   <div style="display:flex; align-items:baseline; justify-content:space-between; gap:12px; flex-wrap:wrap;">
     <div>
@@ -440,8 +449,10 @@
 </div>
 {% endif %}
 
+{% if is_closed %}</div>{% endif %}
+
 {% if is_leader %}
-<div class="card" id="team-progress" style="margin-bottom:24px;">
+<div class="card eval-panel" data-panel="team" id="team-progress" style="margin-bottom:24px;">
   <h3 style="font-size:15px;">Team progress</h3>
   {% if team|length == 1 %}
   <p class="hint">It's just you so far. Add coworkers under Evaluation settings &rarr; Team access.</p>
@@ -493,6 +504,7 @@
 {% endif %}
 
 <form method="post" id="scorecard-form">
+  <div class="eval-panel" data-panel="scores">
   {% if template %}
   <div class="card" style="margin-bottom:24px;">
     <h3 style="font-size:15px;">Your scores</h3>
@@ -565,6 +577,9 @@
   </div>
   {% endif %}
 
+  </div>
+
+  <div class="eval-panel" data-panel="compare">
   <div class="section-title"><h2>Vendor comparison</h2></div>
   <div class="vendor-columns-grid">
     {% for v in vendors %}
@@ -623,10 +638,11 @@
     </div>
     {% endfor %}
   </div>
+  </div>
 </form>
 
 {% if is_leader and template %}
-<div class="card" id="final-scores" style="margin-top:24px;">
+<div class="card eval-panel" data-panel="final" id="final-scores">
   <h3 style="font-size:15px;">Final scores</h3>
   <p class="hint">Each box starts as the team average (shown in grey). Type a number to set your own; clear it to go back to the average. Nobody's scorecard changes.</p>
   <form method="post" action="{{ url_for('eval_save_final_scores', project_id=project.id) }}">
@@ -683,7 +699,7 @@
 {% endif %}
 
 {% if not is_closed and is_leader %}
-<div style="margin-top:24px;">
+<div class="eval-panel" data-panel="outcome">
   <div class="card card-next-step">
     <span class="next-step-tag">Next step <span aria-hidden="true">&rarr;</span></span>
     <h3 style="font-size:15px;">Close this evaluation</h3>
@@ -807,6 +823,40 @@
   // often as the buyer likes): the select saves immediately on change,
   // the textarea saves on blur but only if its text actually changed, so
   // merely clicking in and tabbing back out doesn't trigger a reload.
+  // Sub-tabs. The address bar remembers the tab through saves and reloads.
+  var tabBar = document.getElementById('eval-tabs');
+  var tabLinks = tabBar.querySelectorAll('a[data-tab]');
+  var panels = document.querySelectorAll('.eval-panel');
+  var tabKey = 'bfEvalTab' + tabBar.dataset.project;
+  function showTab(name) {
+    if (!tabBar.querySelector('a[data-tab="' + name + '"]')) { name = tabLinks[0].dataset.tab; }
+    tabLinks.forEach(function(a) {
+      var on = a.dataset.tab === name;
+      a.classList.toggle('active', on);
+      if (on) { a.setAttribute('aria-current', 'true'); } else { a.removeAttribute('aria-current'); }
+    });
+    panels.forEach(function(el) { el.hidden = el.dataset.panel !== name; });
+    try { sessionStorage.setItem(tabKey, name); } catch (e) {}
+    return name;
+  }
+  function tabFromAddress() {
+    var hash = location.hash.slice(1);
+    if (hash.indexOf('tab-') === 0) { return hash.slice(4); }
+    var target = hash && document.getElementById(hash);
+    var panel = target && target.closest('.eval-panel');
+    return panel ? panel.dataset.panel : null;
+  }
+  tabLinks.forEach(function(a) {
+    a.addEventListener('click', function(e) {
+      e.preventDefault();
+      history.replaceState(null, '', '#tab-' + showTab(a.dataset.tab));
+    });
+  });
+  window.addEventListener('hashchange', function() { var t = tabFromAddress(); if (t) { showTab(t); } });
+  var remembered = null;
+  try { remembered = sessionStorage.getItem(tabKey); } catch (e) {}
+  showTab(tabFromAddress() || remembered);
+
   var scoreForm = document.getElementById('scorecard-form');
   var unsavedScores = false;
   if (scoreForm) {

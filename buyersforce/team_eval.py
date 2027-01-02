@@ -251,21 +251,21 @@ def register(app, app_module):
                     dbm.execute("DELETE FROM eval_final_scores WHERE evaluation_id=? AND criterion_id=?",
                                 (ev["id"], c["id"]))
         flash("Final scores saved.", "success")
-        return back(project_id, "#final-scores")
+        return back(project_id, "#tab-final")
 
     def summarize(project_id):
         project = led(project_id)
         notes = notes_for_summary(project)
         if not notes:
             flash("There are no notes to summarize yet.", "error")
-            return back(project_id, "#final-scores")
+            return back(project_id, "#tab-final")
         result = ai_assistant.run_eval_summary(notes)
         if result.get("error"):
             flash("Frankie couldn't write the summary just now. Please try again in a minute.", "error")
         else:
             dbm.execute("UPDATE eval_projects SET frankie_summary=?, frankie_summary_at=? WHERE id=?",
                         (result["summary"], datetime.now().strftime("%Y-%m-%d %H:%M:%S"), project_id))
-        return back(project_id, "#final-scores")
+        return back(project_id, "#tab-final")
 
     def download_record(project_id, export_format):
         project = led(project_id)
@@ -302,7 +302,7 @@ def register(app, app_module):
             flash(f"Sent to {', '.join(sent)} in Messages.", "success")
         else:
             flash("Tick at least one vendor to notify. Nothing was sent.", "error")
-        return back(project_id, "#notify-vendors")
+        return back(project_id, "#tab-outcome")
 
     base = "/app/buyer/evaluations/project/<int:project_id>"
     for path, view, methods in (
