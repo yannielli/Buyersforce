@@ -1751,3 +1751,6 @@ details.outreach form { margin-top: 12px; }
 .eval-save-choice { display: block; margin-bottom: 6px; font-weight: 400; }
 .eval-close-compose { margin-top: 8px; max-width: 640px; }
 .eval-close-compose textarea { margin-bottom: 6px; }
+.eval-final-decision { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--gridline); }
+.eval-final-pick { display: flex; flex-direction: column; gap: 8px; }
+.eval-final-pick textarea { min-height: 90px; }

@@ -743,7 +743,7 @@
 <div class="card eval-panel" data-panel="final" id="final-scores">
   <h3 style="font-size:15px;">Final scores</h3>
   <p class="hint">Each box starts as the team average (shown in grey). Type a number to set your own; clear it to go back to the average. Nobody's scorecard changes.</p>
-  <form method="post" action="{{ url_for('eval_save_final_scores', project_id=project.id) }}">
+  <form method="post" id="final-form" action="{{ url_for('eval_save_final_scores', project_id=project.id) }}">
     <div class="scorecard-scroll">
       <table class="scorecard-table">
         <thead><tr><th class="scorecard-criterion-head">Success criteria</th>{% for v in vendors %}<th>{{ v.company_name }}</th>{% endfor %}</tr></thead>
@@ -768,12 +768,25 @@
         </tbody>
       </table>
     </div>
-    <div class="eval-final-actions">
-      {% if not is_closed %}<button class="btn btn-primary" type="submit">Save final scores</button>{% endif %}
-      <a class="btn btn-secondary btn-sm" data-no-loading href="{{ url_for('eval_download_final_scores', project_id=project.id, export_format='pdf') }}">Download PDF</a>
-      <a class="btn btn-secondary btn-sm" data-no-loading href="{{ url_for('eval_download_final_scores', project_id=project.id, export_format='xlsx') }}">Download Excel</a>
+    <div class="eval-final-decision">
+      <h3 style="font-size:14px;">Project Leader's final decision</h3>
+      <p class="hint">This is your own judgment call, weighing all the criteria and data points above. It starts as a copy of your choice and notes from Compare &amp; choose. Changes here don't alter those.</p>
+      <div class="vendor-columns-grid">
+        {% for v in vendors %}
+        {% set pick = final_picks.get(v.evaluation_id, (none, '')) %}
+        <div class="eval-final-pick">
+          <strong>{{ v.company_name }}</strong>
+          <select name="final_rank_{{ v.evaluation_id }}" aria-label="Final choice, {{ v.company_name }}" {{ 'disabled' if is_closed }}>
+            <option value="">No preference</option>
+            {% for n in range(1, vendors|length + 1) %}
+            <option value="{{ n }}" {{ 'selected' if pick[0] == n }}>{{ n }} ({{ n|fmt_ordinal }} choice)</option>
+            {% endfor %}
+          </select>
+          <textarea name="final_note_{{ v.evaluation_id }}" rows="4" maxlength="2000" aria-label="Final notes, {{ v.company_name }}" placeholder="Your final notes and comments" {{ 'disabled' if is_closed }}>{{ pick[1] }}</textarea>
+        </div>
+        {% endfor %}
+      </div>
     </div>
-    <p class="hint">Downloads include the saved scores and Frankie's summary.</p>
   </form>
 
   <div style="margin-top:20px; padding-top:16px; border-top:1px solid var(--gridline);">
@@ -785,19 +798,24 @@
     <p class="hint">Pulls every score note, pick note and peer review note into one summary.</p>
     {% endif %}
     {% if not is_closed %}
-    <form method="post" action="{{ url_for('eval_summarize', project_id=project.id) }}">
       <svg width="0" height="0" style="position:absolute;" aria-hidden="true">
         <defs><path id="m-sparkle" d="M0 -60 C 6 -18 18 -6 60 0 C 18 6 6 18 0 60 C -6 18 -18 6 -60 0 C -18 -6 -6 -18 0 -60 Z"/></defs>
       </svg>
       <div class="frankie-mascot-wrap eval-frankie">
-        <button type="submit" class="frankie-mascot-btn" tabindex="-1" aria-hidden="true">
+        <button type="submit" form="final-form" formaction="{{ url_for('eval_summarize', project_id=project.id) }}" class="frankie-mascot-btn" tabindex="-1" aria-hidden="true">
           <img src="{{ url_for('static', filename='img/frankie/mascot/wave.png') }}" alt="">
         </button>
-        <button class="btn btn-frankie" type="submit"><span class="frankie-btn-sparkles" aria-hidden="true"><svg class="frankie-btn-sparkle frankie-btn-sparkle-lg" width="13" height="13" viewBox="-60 -60 120 120" focusable="false"><use href="#m-sparkle" class="shimmer" fill="#fff"/></svg><svg class="frankie-btn-sparkle frankie-btn-sparkle-md" width="10" height="10" viewBox="-60 -60 120 120" focusable="false"><use href="#m-sparkle" class="shimmer" style="animation-delay:0.5s" fill="var(--brand-mcm-coral)"/></svg><svg class="frankie-btn-sparkle frankie-btn-sparkle-sm" width="7" height="7" viewBox="-60 -60 120 120" focusable="false"><use href="#m-sparkle" class="shimmer" style="animation-delay:1s" fill="var(--brand-mcm-mustard)"/></svg></span>{{ 'Summarize again' if project.frankie_summary else 'Ask Frankie to summarize' }}</button>
+        <button class="btn btn-frankie" type="submit" form="final-form" formaction="{{ url_for('eval_summarize', project_id=project.id) }}"><span class="frankie-btn-sparkles" aria-hidden="true"><svg class="frankie-btn-sparkle frankie-btn-sparkle-lg" width="13" height="13" viewBox="-60 -60 120 120" focusable="false"><use href="#m-sparkle" class="shimmer" fill="#fff"/></svg><svg class="frankie-btn-sparkle frankie-btn-sparkle-md" width="10" height="10" viewBox="-60 -60 120 120" focusable="false"><use href="#m-sparkle" class="shimmer" style="animation-delay:0.5s" fill="var(--brand-mcm-coral)"/></svg><svg class="frankie-btn-sparkle frankie-btn-sparkle-sm" width="7" height="7" viewBox="-60 -60 120 120" focusable="false"><use href="#m-sparkle" class="shimmer" style="animation-delay:1s" fill="var(--brand-mcm-mustard)"/></svg></span>{{ 'Summarize again' if project.frankie_summary else 'Ask Frankie to summarize' }}</button>
       </div>
-    </form>
     {% endif %}
   </div>
+
+    <div class="eval-final-actions">
+      {% if not is_closed %}<button class="btn btn-primary" type="submit" form="final-form">Save final scores</button>{% endif %}
+      <a class="btn btn-secondary btn-sm" data-no-loading href="{{ url_for('eval_download_final_scores', project_id=project.id, export_format='pdf') }}">Download PDF</a>
+      <a class="btn btn-secondary btn-sm" data-no-loading href="{{ url_for('eval_download_final_scores', project_id=project.id, export_format='xlsx') }}">Download Excel</a>
+    </div>
+    <p class="hint">Downloads include your saved scores, final decision and Frankie's summary.</p>
 </div>
 {% endif %}
 

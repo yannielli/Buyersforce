@@ -132,6 +132,7 @@ def run_migrations():
             _load_alliance_listings_2027_01_01(cur)
             _add_team_evaluations_2027_01_02(cur)
             _load_sample_team_evaluations_2027_01_02(cur)
+            _load_sample_final_decisions_2027_01_02(cur)
             cur.execute("ALTER TABLE calendar_attendees ADD COLUMN IF NOT EXISTS token TEXT")
             cur.execute(
                 """CREATE TABLE IF NOT EXISTS calendar_feeds (
@@ -1366,6 +1367,9 @@ def _add_team_evaluations_2027_01_02(cur):
     cur.execute("ALTER TABLE evaluations ADD COLUMN IF NOT EXISTS award_notified_as TEXT")
     # what the leader picked on the close form: now / later / no
     cur.execute("ALTER TABLE evaluations ADD COLUMN IF NOT EXISTS notify_choice TEXT")
+    # the leader's final choice and notes; a NULL note means never saved here
+    cur.execute("ALTER TABLE evaluations ADD COLUMN IF NOT EXISTS final_pick_rank INTEGER")
+    cur.execute("ALTER TABLE evaluations ADD COLUMN IF NOT EXISTS final_pick_note TEXT")
 
 
 def _remove_discontinued_vendor_listings_2026_09_20(cur):
@@ -2903,6 +2907,12 @@ def _load_sample_team_evaluations_2027_01_02(cur):
     import sample_team_eval
 
     sample_team_eval.load(cur)
+
+
+def _load_sample_final_decisions_2027_01_02(cur):
+    import sample_team_eval
+
+    sample_team_eval.load_final(cur)
 
 
 if __name__ == "__main__":

@@ -8677,6 +8677,7 @@ def buyer_project_detail(project_id):
         is_leader=is_leader, owner_name=team_eval.user_name(project["created_by"]),
         team=team_eval.team(project, criteria, evals) if is_leader else [],
         notices=team_eval.notices(project, vendor_columns) if is_leader and is_closed else [],
+        final_picks=team_eval.final_picks(project) if is_leader else {},
         close_vendors=team_eval.notices(project, vendor_columns) if is_leader and not is_closed else [],
     )
 

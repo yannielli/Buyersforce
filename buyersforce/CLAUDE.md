@@ -1504,5 +1504,8 @@ Known rough edges worth remembering, not yet fixed:
   choice to save the summary PDF in BuyersForce only or also download it. Each
   vendor on the close form has "Don't message / now / later"; "now" sends from
   that page without leaving it.
+  Final scores also holds
+  the leader's final decision (`evaluations.final_pick_*`, a one-way copy of
+  their own pick), which Frankie's summary ends with; leader-only.
   A message sent from Team progress returns to Team progress. The chosen
   winner is highlighted on the close form. Final scores downloads as PDF or Excel.

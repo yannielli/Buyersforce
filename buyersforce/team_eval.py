@@ -121,6 +121,35 @@ def team(project, criteria, evals):
     return out
 
 
+def final_picks(project):
+    """{evaluation_id: (rank, note)} for the leader's final decision. Until
+    saved, it shows a copy of the leader's own pick from Compare & choose,
+    which saving here never changes."""
+    out = {}
+    for ev in dbm.query(
+        "SELECT e.id, e.final_pick_rank, e.final_pick_note, p.pick_rank, p.note FROM evaluations e "
+        "LEFT JOIN eval_picks p ON p.evaluation_id=e.id AND p.user_id=? "
+        "WHERE e.project_id=? AND e.removed_at IS NULL", (project["created_by"], project["id"]),
+    ):
+        if ev["final_pick_note"] is None:
+            out[ev["id"]] = (ev["pick_rank"], ev["note"] or "")
+        else:
+            out[ev["id"]] = (ev["final_pick_rank"], ev["final_pick_note"])
+    return out
+
+
+def final_pick_lines(project, evals):
+    """The final decision as text, first choice first."""
+    picks = final_picks(project)
+    lines = []
+    for ev in sorted(evals, key=lambda e: picks.get(e["id"], (None, ""))[0] or 99):
+        rank, note = picks.get(ev["id"], (None, ""))
+        if rank or note:
+            label = f"choice #{rank}" if rank else "no rank"
+            lines.append(f"{ev['company_name']} - {label}. {note}".strip())
+    return lines
+
+
 def notes_for_summary(project):
     """Every note the team typed, as plain text for Frankie and the record."""
     evals = dbm.query(
@@ -147,6 +176,10 @@ def notes_for_summary(project):
                 lines.append(f"- Personal pick ({p['name']}, {rank}): {p['note']}")
         if ev["gartner_peer_note"]:
             lines.append(f"- Peer review note: {ev['gartner_peer_note']}")
+    final = final_pick_lines(project, evals)
+    if final:
+        # first, so a very long set of notes can't cut it off
+        lines = ["PROJECT LEADER'S FINAL ASSESSMENT"] + final + lines
     return "\n".join(lines).strip()
 
 
@@ -183,6 +216,9 @@ def _record(project, export_format):
                 team_picks.append(f"{ev['company_name']} - {p['name']}, {rank}. {p['note']}".strip())
     if team_picks:
         sections.append(("Team members' picks", "\n".join(team_picks)))
+    final = final_pick_lines(project, evals)
+    if final:
+        sections.append(("Project leader's final decision", "\n".join(final)))
     if project["frankie_summary"]:
         sections.append(("Frankie's summary of the team's notes", project["frankie_summary"]))
     return core._export_scorecard_bytes(
@@ -249,6 +285,7 @@ def final_scores_file(project, export_format):
     rows.append(["Weighted overall", ""] + [col[2] for col in columns])
     note = f"Final scores, out of {template['scale_max']}"
     summary = project["frankie_summary"] or ""
+    final = final_pick_lines(project, evals)
     out = io.BytesIO()
 
     if export_format == "xlsx":
@@ -256,6 +293,8 @@ def final_scores_file(project, export_format):
         sheet = book.active
         sheet.title = "Final scores"
         lines = [[title], [note], [], header] + rows
+        if final:
+            lines += [[], ["Project leader's final decision"]] + [[line] for line in final]
         if summary:
             lines += [[], ["Frankie's summary of the team's notes"]] + [[line] for line in summary.splitlines()]
         for r, line in enumerate(lines, 1):
@@ -286,6 +325,9 @@ def final_scores_file(project, export_format):
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ]))
         story = [para(title, "Title"), para(note), Spacer(1, 10), table]
+        if final:
+            story += [Spacer(1, 14), para("Project leader's final decision", "Heading2")]
+            story += [para(line) for line in final]
         if summary:
             story += [Spacer(1, 14), para("Frankie's summary of the team's notes", "Heading2")]
             story += [para(line) if line.strip() else Spacer(1, 6) for line in summary.splitlines()]
@@ -337,9 +379,20 @@ def register(app, app_module):
         if project["status"] == "closed" or not project["template_id"]:
             flash("Reopen the evaluation to change final scores.", "error")
             return back(project_id)
+        store_final(project)
+        flash("Final scores saved.", "success")
+        return back(project_id, "#tab-final")
+
+    def store_final(project):
+        project_id = project["id"]
         template = dbm.query("SELECT * FROM eval_templates WHERE id=?", (project["template_id"],), one=True)
         criteria = dbm.query("SELECT id FROM eval_criteria WHERE template_id=?", (project["template_id"],))
         for ev in evals_of(project_id):
+            if f"final_note_{ev['id']}" in request.form:
+                rank = request.form.get(f"final_rank_{ev['id']}", type=int)
+                dbm.execute("UPDATE evaluations SET final_pick_rank=?, final_pick_note=? WHERE id=?",
+                            (rank if rank and rank > 0 else None,
+                             request.form[f"final_note_{ev['id']}"].strip()[:2000], ev["id"]))
             for c in criteria:
                 field = f"final_{ev['id']}_{c['id']}"
                 if field not in request.form:
@@ -357,11 +410,12 @@ def register(app, app_module):
                 else:
                     dbm.execute("DELETE FROM eval_final_scores WHERE evaluation_id=? AND criterion_id=?",
                                 (ev["id"], c["id"]))
-        flash("Final scores saved.", "success")
-        return back(project_id, "#tab-final")
 
     def summarize(project_id):
         project = led(project_id)
+        # the button sits on the final scores form, so save what's typed first
+        if project["status"] != "closed" and project["template_id"]:
+            store_final(project)
         notes = notes_for_summary(project)
         if not notes:
             flash("There are no notes to summarize yet.", "error")

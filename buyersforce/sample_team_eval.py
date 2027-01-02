@@ -72,6 +72,75 @@ def load(cur):
         print(f"[sample_team_eval] not loaded: {exc!r}", flush=True)
 
 
+FINAL_PATCH_NAME = "sample_final_decisions_2027_01_02"
+
+# project name -> ({vendor key: (the leader's pick or None, final rank, final note)}, summary)
+FINALS = {
+    "SOC tooling review (team sample)": (
+        {"omar": ((1, "Liked the triage view."), 1,
+                  "My first choice. Clear triage explanations and it exports straight to our audit tool."),
+         "sam": ((2, ""), 2, "Strong detection, but the audit export took manual steps.")},
+        "{sam}\n- Caught every test attack.\n- Audit export needed manual steps.\n\n"
+        "{omar}\n- Best triage explanations; exports straight to the audit tool.\n"
+        "- Menus take some learning.\n\n"
+        "Overall picture\n- {sam} is praised for detection, {omar} for day-to-day use and audit export.\n\n"
+        "Project leader's final assessment\n- First choice: {omar}, for clear triage and audit export.\n"
+        "- Second: {sam}, strong on detection but weaker on export."),
+    "Data discovery decision (team sample)": (
+        {"lee": (None, 1, "Best fit: found our planted data, auditor-ready reports and the best three year price."),
+         "jen": (None, 2, "Workable, but the add-on costs put it behind.")},
+        "{lee}\n- Found the planted card data; reports match what auditors ask for.\n"
+        "- Best three year pricing.\n\n{jen}\n- Costly add-ons.\n\n"
+        "Overall picture\n- The notes lean toward {lee} on findings, reporting and price.\n\n"
+        "Project leader's final assessment\n- First choice: {lee}.\n"
+        "- Second: {jen}, mainly because of add-on costs."),
+}
+
+
+def load_final(cur):
+    """The leader's final decision and a written-out Frankie summary for the
+    two sample projects. Never replaces anything already saved."""
+    cur.execute("SELECT 1 FROM _data_patches WHERE name = %s", (FINAL_PATCH_NAME,))
+    if cur.fetchone():
+        return
+    vendors = _sample_vendors(cur)
+    cur.execute("BEGIN")
+    try:
+        done = 0
+        for name, (picks, summary) in FINALS.items():
+            cur.execute("SELECT id, created_by FROM eval_projects WHERE name = %s", (name,))
+            for project, leader in cur.fetchall():
+                for key, (own, rank, note) in picks.items():
+                    if key not in vendors:
+                        continue
+                    cur.execute("SELECT id FROM evaluations WHERE project_id = %s AND vendor_id = %s "
+                                "AND removed_at IS NULL", (project, vendors[key][1]))
+                    row = cur.fetchone()
+                    if not row:
+                        continue
+                    if own:
+                        cur.execute("SELECT 1 FROM eval_picks WHERE evaluation_id = %s AND user_id = %s",
+                                    (row[0], leader))
+                        if not cur.fetchone():
+                            _insert(cur, "eval_picks", evaluation_id=row[0], user_id=leader,
+                                    pick_rank=own[0], note=own[1])
+                    cur.execute("UPDATE evaluations SET final_pick_rank = %s, final_pick_note = %s "
+                                "WHERE id = %s AND final_pick_note IS NULL", (rank, note, row[0]))
+                text = summary.format(**{k: VENDORS[k] for k in picks})
+                cur.execute(
+                    "UPDATE eval_projects SET frankie_summary = %s, frankie_summary_at = %s "
+                    "WHERE id = %s AND COALESCE(frankie_summary, '') = ''",
+                    (text + "\n\n(Sample summary. Summarize again for a real one.)", _stamp(0), project))
+                done += 1
+        if done:  # otherwise the samples aren't there yet; try next deploy
+            _insert(cur, "_data_patches", returning="name", name=FINAL_PATCH_NAME, applied_at=_stamp(0))
+        cur.execute("COMMIT")
+        print(f"[sample_team_eval] final decisions added to {done} sample project(s)", flush=True)
+    except Exception as exc:  # sample data must never block a deploy
+        cur.execute("ROLLBACK")
+        print(f"[sample_team_eval] final decisions not loaded: {exc!r}", flush=True)
+
+
 def _teammate(cur, company, first, last, title):
     email = f"{first}.{last}@sample-team.example".lower()
     cur.execute("SELECT id FROM users WHERE email = %s", (email,))
