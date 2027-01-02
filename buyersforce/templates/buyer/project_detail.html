@@ -741,9 +741,10 @@
 
 {% if is_leader and template %}
 <div class="card eval-panel" data-panel="final" id="final-scores">
+  <form method="post" id="final-form" action="{{ url_for('eval_save_final_scores', project_id=project.id) }}">
+  <div class="eval-section">
   <h3 style="font-size:15px;">Final scores</h3>
   <p class="hint">Each box starts as the team average (shown in grey). Type a number to set your own; clear it to go back to the average. Nobody's scorecard changes.</p>
-  <form method="post" id="final-form" action="{{ url_for('eval_save_final_scores', project_id=project.id) }}">
     <div class="scorecard-scroll">
       <table class="scorecard-table">
         <thead><tr><th class="scorecard-criterion-head">Success criteria</th>{% for v in vendors %}<th>{{ v.company_name }}</th>{% endfor %}</tr></thead>
@@ -768,13 +769,17 @@
         </tbody>
       </table>
     </div>
-    <div class="eval-final-decision">
-      <h3 style="font-size:14px;">Project Leader's final decision</h3>
+  </div>
+
+    <div class="eval-section eval-final-decision">
+      <span class="eval-section-tag">Your call</span>
+      <h3 style="font-size:17px;">Project Leader's final decision</h3>
       <p class="hint">This is your own judgment call, weighing all the criteria and data points above. It starts as a copy of your choice and notes from Compare &amp; choose. Changes here don't alter those.</p>
       <div class="vendor-columns-grid">
         {% for v in vendors %}
         {% set pick = final_picks.get(v.evaluation_id, (none, '')) %}
-        <div class="eval-final-pick">
+        <div class="eval-final-pick {{ 'rank-first' if pick[0] == 1 else ('rank-second' if pick[0] == 2 else '') }}">
+          <div class="rank-tag">{% if pick[0] %}{{ pick[0]|fmt_ordinal }} choice{% else %}&nbsp;{% endif %}</div>
           <strong>{{ v.company_name }}</strong>
           <select name="final_rank_{{ v.evaluation_id }}" aria-label="Final choice, {{ v.company_name }}" {{ 'disabled' if is_closed }}>
             <option value="">No preference</option>
@@ -789,8 +794,8 @@
     </div>
   </form>
 
-  <div style="margin-top:20px; padding-top:16px; border-top:1px solid var(--gridline);">
-    <h3 style="font-size:14px;">Frankie's summary of the team's notes</h3>
+  <div class="eval-section">
+    <h3 style="font-size:15px;">Frankie's summary of the team's notes</h3>
     {% if project.frankie_summary %}
     <p style="white-space:pre-wrap;">{{ project.frankie_summary }}</p>
     <p class="hint">Written {{ project.frankie_summary_at|fmt_time }}. Check it against the scorecards before relying on it.</p>
@@ -811,7 +816,7 @@
   </div>
 
     <div class="eval-final-actions">
-      {% if not is_closed %}<button class="btn btn-primary" type="submit" form="final-form">Save final scores</button>{% endif %}
+      {% if not is_closed %}<button class="btn btn-bf-orange" type="submit" form="final-form">Save final scores</button>{% endif %}
       <a class="btn btn-secondary btn-sm" data-no-loading href="{{ url_for('eval_download_final_scores', project_id=project.id, export_format='pdf') }}">Download PDF</a>
       <a class="btn btn-secondary btn-sm" data-no-loading href="{{ url_for('eval_download_final_scores', project_id=project.id, export_format='xlsx') }}">Download Excel</a>
     </div>
@@ -996,6 +1001,18 @@
   var remembered = null;
   try { remembered = sessionStorage.getItem(tabKey); } catch (e) {}
   showTab(tabFromAddress() || remembered);
+
+  // green / amber follow the leader's final choice as it's changed
+  var ordinals = {'1': '1st', '2': '2nd', '3': '3rd'};
+  document.querySelectorAll('.eval-final-pick select').forEach(function(select) {
+    select.addEventListener('change', function() {
+      var card = select.closest('.eval-final-pick');
+      card.classList.toggle('rank-first', select.value === '1');
+      card.classList.toggle('rank-second', select.value === '2');
+      card.querySelector('.rank-tag').textContent =
+        select.value ? (ordinals[select.value] || select.value + 'th') + ' choice' : '\u00a0';
+    });
+  });
 
   var autoDownload = document.getElementById('eval-auto-download');
   if (autoDownload) {

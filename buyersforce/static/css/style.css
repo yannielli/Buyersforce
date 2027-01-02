@@ -1751,6 +1751,14 @@ details.outreach form { margin-top: 12px; }
 .eval-save-choice { display: block; margin-bottom: 6px; font-weight: 400; }
 .eval-close-compose { margin-top: 8px; max-width: 640px; }
 .eval-close-compose textarea { margin-bottom: 6px; }
-.eval-final-decision { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--gridline); }
-.eval-final-pick { display: flex; flex-direction: column; gap: 8px; }
+.eval-section { border: 1px solid var(--gridline); border-radius: 12px; padding: 18px 20px; margin-bottom: 28px; }
+.eval-section h3 { margin-top: 0; }
+.eval-final-decision { border: 3px solid var(--brand-mcm-coral); box-shadow: 0 6px 18px rgba(43,32,21,0.14); }
+.eval-section-tag { display: inline-block; background: var(--brand-mcm-coral); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 3px 12px; border-radius: 99px; margin-bottom: 8px; }
+.eval-final-pick { display: flex; flex-direction: column; gap: 8px; border: 1.5px solid var(--gridline); border-radius: 10px; padding: 12px 14px; }
+.eval-final-pick.rank-first { border: 2px solid var(--good); }
+.eval-final-pick.rank-second { border: 2px solid var(--warning-border); }
+.eval-final-pick .rank-tag { margin-bottom: 0; }
+.btn-bf-orange { background: var(--brand-mcm-coral); color: #fff; }
+.btn-bf-orange:hover { background: #c94f2b; }
 .eval-final-pick textarea { min-height: 90px; }
