@@ -1723,3 +1723,4 @@ details.outreach form { margin-top: 12px; }
 .eval-notice label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 400; }
 .eval-notice input[type="checkbox"] { width: auto; }
 .eval-notice textarea { margin-top: 8px; width: 100%; }
+.eval-frankie { margin-top: 112px; }
